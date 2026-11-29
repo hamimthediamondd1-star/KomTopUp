@@ -806,10 +806,37 @@ async function handlePlayer(req, res) {
   }
 }
 
+
+// ---------- হোম পেজের "Latest Orders" (পাবলিক, নাম মাস্ক করা, UID দেখানো হয় না) ----------
+let latestCache = { t: 0, d: null };
+function maskName(n) {
+  return String(n || 'User').trim().split(/\s+/).slice(0, 2).map(function (w) {
+    const a = Array.from(w);
+    return a.length <= 2 ? a.join('') : a.slice(0, 2).join('') + '***';
+  }).join(' ');
+}
+async function handleLatestOrders(req, res) {
+  if (!pool) return sendJson(res, 200, { orders: [] });
+  const now = Date.now();
+  if (latestCache.d && now - latestCache.t < 20000) return sendJson(res, 200, latestCache.d);
+  try {
+    await dbReady();
+    const r = await pool.query("SELECT name, product_title, pkg_label, price, status, created_at FROM orders WHERE status IN ('completed','cancelled','pending') ORDER BY id DESC LIMIT 12");
+    const d = { orders: r.rows.map(function (x) {
+      return { name: maskName(x.name), item: [x.product_title, x.pkg_label].filter(Boolean).join(' · '), price: Number(x.price), status: x.status, at: x.created_at };
+    }) };
+    latestCache = { t: now, d: d };
+    return sendJson(res, 200, d);
+  } catch (e) {
+    return sendJson(res, 200, { orders: [] });
+  }
+}
+
 async function handleApi(req, res, pathname) {
   try {
     if (req.method === 'GET' && pathname === '/api/player') return await handlePlayer(req, res);
     if (pathname === '/api/sms-hook') return await handleSms(req, res);
+    if (req.method === 'GET' && pathname === '/api/latest-orders') return await handleLatestOrders(req, res);
     if (['/api/wallet', '/api/pay/info', '/api/pay/submit', '/api/order', '/api/orders'].indexOf(pathname) !== -1) return await handlePay(req, res, pathname);
     if (req.method === 'POST' && pathname === '/api/logout') {
       addCookie(req, res, USER_COOKIE, '', 0);

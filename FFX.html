@@ -926,6 +926,22 @@ html,body,.pk,.po,.btn,.pay,.q,.card,.nav a,.pv-back{touch-action:manipulation}
 .seo h3{font-size:13.5px;font-weight:700;margin:10px 0 2px;color:var(--tx)}
 .seo p,.seo li{color:var(--tx);opacity:.8}
 .seo ol{padding-left:20px}
+
+/* LATEST ORDERS */
+.lo{margin:18px 0 6px}
+.lo-list{display:flex;flex-direction:column;gap:8px}
+.lo-it{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:11px 14px;border-radius:14px;background:var(--card);border:1px solid var(--bd)}
+.lo-it b{display:block;font-size:14px}
+.lo-it small{color:var(--mu);font-size:12px}
+.lo-r{text-align:right;white-space:nowrap}
+.lo-r b{font-size:14px}
+.lo-st{display:inline-block;margin-top:2px;padding:1px 9px;border-radius:99px;font-size:11px;font-weight:600}
+.lo-st.completed{background:#dcfce7;color:#166534}
+.lo-st.pending{background:#fef9c3;color:#854d0e}
+.lo-st.cancelled{background:#fee2e2;color:#991b1b}
+.lo-empty{color:var(--mu);font-size:13px;padding:6px 2px}
+.legal-links{display:flex;justify-content:center;gap:16px;margin:14px 0 4px;font-size:13px}
+.legal-links a{color:var(--mu);text-decoration:underline}
 </style>
 </head>
 <body>
@@ -1005,6 +1021,11 @@ html,body,.pk,.po,.btn,.pay,.q,.card,.nav a,.pv-back{touch-action:manipulation}
     <a class="card" href="#uid-checker" data-open="uid-checker"><div class="thumb ph"><img src="uid checker.jpg" alt="Free Fire UID Checker" loading="lazy" decoding="async"></div><p>UID Checker</p></a>
   </div>
 
+
+  <section class="lo" id="latestOrders" aria-label="Latest Orders">
+    <div class="sec"><h2><em>LATEST ORDERS</em></h2></div>
+    <div class="lo-list" id="loList"><div class="lo-empty">লোড হচ্ছে...</div></div>
+  </section>
 
   <section class="seo" aria-label="About Free Fire Topup">
     <h1>Kom TopUp — Free Fire Diamond Topup Bangladesh</h1>
@@ -1773,6 +1794,7 @@ html,body,.pk,.po,.btn,.pay,.q,.card,.nav a,.pv-back{touch-action:manipulation}
         <span><small>GET IT ON</small><b>Google Play</b></span>
       </a>
     </section>
+    <div class="legal-links"><a href="/legal.html#terms">Terms &amp; Conditions</a><a href="/legal.html#privacy">Privacy Policy</a></div>
     <p class="copy">© <span data-site-name>Nickname</span>. All rights reserved.</p>
   </div>
 </footer>
@@ -3244,6 +3266,25 @@ window.addEventListener('load', function(){ if (typeof syncAccountLinks === 'fun
     }
   }
   window.addEventListener('hashchange',sync); sync();
+})();
+</script>
+
+<script>
+(function(){
+  var L=document.getElementById('loList'); if(!L) return;
+  var bn={completed:'সম্পন্ন',pending:'প্রসেসিং',cancelled:'বাতিল'};
+  function esc(s){var d=document.createElement('div');d.textContent=s==null?'':s;return d.innerHTML}
+  function ago(t){var s=Math.max(1,Math.floor((Date.now()-new Date(t))/1000));
+    if(s<60)return 'এইমাত্র'; if(s<3600)return Math.floor(s/60)+' মিনিট আগে';
+    if(s<86400)return Math.floor(s/3600)+' ঘণ্টা আগে'; return Math.floor(s/86400)+' দিন আগে';}
+  function draw(o){
+    if(!o.length){L.innerHTML='<div class="lo-empty">এখনো কোনো অর্ডার নেই।</div>';return}
+    L.innerHTML=o.map(function(x){var st=bn[x.status]?x.status:'pending';
+      return '<div class="lo-it"><div><b>'+esc(x.name)+'</b><small>'+esc(x.item)+' · '+ago(x.at)+'</small></div>'+
+      '<div class="lo-r"><b>'+esc(x.price)+'৳</b><span class="lo-st '+st+'">'+bn[st]+'</span></div></div>'}).join('');
+  }
+  function load(){fetch('/api/latest-orders',{cache:'no-store'}).then(function(r){return r.json()}).then(function(d){draw(d.orders||[])}).catch(function(){});}
+  load(); setInterval(function(){if(!document.hidden)load()},30000);
 })();
 </script>
 </body>
