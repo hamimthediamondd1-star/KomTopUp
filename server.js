@@ -544,6 +544,7 @@ function checkToken(t) {
   const parts = t.split('.');
   if (parts.length !== 2 || !/^\d+$/.test(parts[0])) return false;
   if (Number(parts[0]) < Date.now()) return false;
+  if (Number(parts[0]) - SESSION_MS < revokedBefore) return false;
   return safeEq(parts[1], sign(parts[0]));
 }
 function isAuthed(req) {
@@ -554,13 +555,19 @@ function isAuthed(req) {
 const LOCK_MS = 15 * 60 * 1000;
 const fails = new Map();
 let globalFails = { n: 0, first: Date.now() };
+// X-Forwarded-For এর বাম দিকের মান ক্লায়েন্ট নিজে বানিয়ে পাঠাতে পারে, তাই ডান দিক থেকে গোনা হয়।
+// Render এর সামনে কয়টা প্রক্সি আছে তা TRUST_PROXY_HOPS এ দিন (ডিফল্ট ১)।
+const PROXY_HOPS = Math.max(1, parseInt(process.env.TRUST_PROXY_HOPS, 10) || 1);
 function clientIp(req) {
-  return ((req.headers['x-forwarded-for'] || '').split(',')[0].trim()) || req.socket.remoteAddress || 'unknown';
+  const parts = String(req.headers['x-forwarded-for'] || '').split(',').map(function (s) { return s.trim(); }).filter(Boolean);
+  if (parts.length) return parts[Math.max(0, parts.length - PROXY_HOPS)];
+  return req.socket.remoteAddress || 'unknown';
 }
+let revokedBefore = 0;
 function lockedFor(ip) {
   const now = Date.now();
   if (now - globalFails.first > LOCK_MS) globalFails = { n: 0, first: now };
-  if (globalFails.n >= 40) return LOCK_MS - (now - globalFails.first);
+  if (globalFails.n >= 100) return LOCK_MS - (now - globalFails.first);
   const f = fails.get(ip);
   if (!f) return 0;
   if (now - f.first > LOCK_MS) { fails.delete(ip); return 0; }
@@ -644,8 +651,38 @@ function removeUpload(name) {
   if (name && SAFE_FILE.test(name)) fs.unlink(path.join(UPLOAD_DIR, name), function () {});
 }
 
+const PLAYER_API = process.env.UID_API_URL || 'https://auraffxserverinfocheckerapi.onrender.com/api/player?uid=';
+const playerCache = new Map();
+const playerHits = new Map();
+let playerGlobal = { n: 0, t: Date.now() };
+
+async function handlePlayer(req, res) {
+  const uid = String(new URL(req.url, 'http://x').searchParams.get('uid') || '').trim();
+  if (!/^\d{6,15}$/.test(uid)) return sendJson(res, 400, { error: 'সঠিক প্লেয়ার আইডি দিন' });
+  const now = Date.now();
+  if (now - playerGlobal.t > 60000) playerGlobal = { n: 0, t: now };
+  const key = ((req.headers['x-forwarded-for'] || '').split(',')[0].trim()) || req.socket.remoteAddress || 'x';
+  const h = playerHits.get(key);
+  if (!h || now - h.t > 60000) playerHits.set(key, { n: 1, t: now }); else h.n++;
+  if (++playerGlobal.n > 600 || playerHits.get(key).n > 60) return sendJson(res, 429, { error: 'অনেক বেশি চেক হয়েছে, একটু পরে চেষ্টা করুন' });
+  const hit = playerCache.get(uid);
+  if (hit && now - hit.t < 60000) return sendJson(res, 200, hit.d);
+  try {
+    const r = await fetch(PLAYER_API + encodeURIComponent(uid), { signal: AbortSignal.timeout(55000) });
+    if (!r.ok) return sendJson(res, 502, { error: 'প্লেয়ার সার্ভার সাড়া দিচ্ছে না' });
+    const d = await r.json();
+    if (playerCache.size > 500) playerCache.clear();
+    playerCache.set(uid, { t: now, d: d });
+    return sendJson(res, 200, d);
+  } catch (e) {
+    return sendJson(res, 502, { error: 'প্লেয়ার সার্ভার সাড়া দিচ্ছে না' });
+  }
+}
+
 async function handleApi(req, res, pathname) {
   try {
+    if (req.method === 'GET' && pathname === '/api/player') return await handlePlayer(req, res);
+
     if (req.method === 'POST' && pathname === '/api/admin/login') {
       if (!ADMIN_PASSWORD) return sendJson(res, 503, { error: 'Render এ FFX-PASS সেট করা নেই। Environment এ FFX-PASS যোগ করে আবার Deploy করুন।' });
       const ip = clientIp(req);
@@ -664,6 +701,11 @@ async function handleApi(req, res, pathname) {
 
     if (!pathname.startsWith('/api/admin/')) return sendJson(res, 404, { error: 'Not found' });
     if (!isAuthed(req)) return sendJson(res, 401, { error: 'লগইন করুন' });
+
+    if (req.method === 'POST' && pathname === '/api/admin/logout') {
+      revokedBefore = Date.now();
+      return sendJson(res, 200, { ok: true });
+    }
 
     if (req.method === 'GET' && pathname === '/api/admin/config') {
       return sendJson(res, 200, currentView());
@@ -822,7 +864,15 @@ const server = http.createServer((req, res) => {
   });
 });
 
+function send404(res) {
+  res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
+  res.end('404 Not Found');
+}
+
 function handle(req, res) {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+  res.setHeader('X-Frame-Options', 'SAMEORIGIN');
   let pathname;
   try {
     pathname = decodeURI(req.url.split('?')[0]);
@@ -875,14 +925,11 @@ function handle(req, res) {
     return res.end('403 Forbidden');
   }
   if (insideData || BLOCKED_NAMES.has(base) || base.startsWith('.') || rel.split(path.sep).some(function (p) { return p === 'node_modules' || p.startsWith('.'); })) {
-    return sendHome(req, res);
+    return send404(res);
   }
 
   fs.stat(filePath, (err, stats) => {
-    if (err || !stats.isFile()) {
-
-      return sendHome(req, res);
-    }
+    if (err || !stats.isFile()) return send404(res);
     serveFile(filePath, res, 'public, max-age=3600');
   });
 }
@@ -911,5 +958,6 @@ function serveFile(filePath, res, cache) {
 server.listen(PORT, '0.0.0.0', () => {
   console.log(`Server running on port ${PORT}`);
   if (!ADMIN_PASSWORD) console.log('⚠️  FFX-PASS সেট করা নেই — /admin লগইন বন্ধ থাকবে');
+  if (!USE_GH && !process.env.DATA_DIR) console.log('⚠️  FFX-G বা DATA_DIR সেট নেই — Render এ restart/deploy হলে আপলোড ও সেটিংস মুছে যাবে');
   console.log(USE_GH ? 'Storage: GitHub (' + (GH_REPO || '?') + ' @ ' + GH_BRANCH + ')' : 'Storage: লোকাল (FFX-G সেট করা নেই)');
 });

@@ -352,6 +352,7 @@ $('#loginForm').onsubmit=async function(e){
   btn.disabled=false;btn.textContent='Log in';
 };
 function logout(silent){
+  if(!silent&&state.token){try{fetch('/api/admin/logout',{method:'POST',headers:{'Authorization':'Bearer '+state.token,'Content-Type':'application/json'},body:'{}'}).catch(function(){})}catch(e){}}
   state.token=null;clearToken();
   $('#app').classList.add('hidden');$('#login').classList.remove('hidden');
   hideGh();closeSheet();
