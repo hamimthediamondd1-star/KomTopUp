@@ -1098,6 +1098,10 @@ server.listen(PORT, '0.0.0.0', () => {
   console.log(`Server running on port ${PORT}`);
   if (!ADMIN_PASSWORD) console.log('⚠️  FFX-PASS সেট করা নেই — /admin লগইন বন্ধ থাকবে');
   if (!USE_GH && !process.env.DATA_DIR) console.log('⚠️  FFX-G বা DATA_DIR সেট নেই — Render এ restart/deploy হলে আপলোড ও সেটিংস মুছে যাবে');
-  console.log(GOOGLE_READY ? 'Google login: চালু' : '⚠️  Google login বন্ধ — GOOGLE-ID, GOOGLE-SECRET ও SESSION_SECRET (১৬+ অক্ষর) দরকার');
+  console.log(GOOGLE_READY ? 'Google login: চালু' : '⚠️  Google login বন্ধ — ' + [
+    G_ID ? 'GOOGLE-ID আছে' : 'GOOGLE-ID নেই/ফাঁকা',
+    G_SECRET ? 'GOOGLE-SECRET আছে' : 'GOOGLE-SECRET নেই/ফাঁকা',
+    SESSION_SECRET.length >= 16 ? 'SESSION_SECRET আছে' : (SESSION_SECRET ? 'SESSION_SECRET খুব ছোট (' + SESSION_SECRET.length + ' অক্ষর, ১৬+ লাগবে)' : 'SESSION_SECRET নেই/ফাঁকা')
+  ].join(', '));
   console.log(USE_GH ? 'Storage: GitHub (' + (GH_REPO || '?') + ' @ ' + GH_BRANCH + ')' : 'Storage: লোকাল (FFX-G সেট করা নেই)');
 });
