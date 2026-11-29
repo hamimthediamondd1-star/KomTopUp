@@ -36,7 +36,7 @@ const MIME_TYPES = {
   '.txt': 'text/plain; charset=utf-8'
 };
 
-const BLOCKED_NAMES = new Set(['server.js', 'package.json', 'package-lock.json', 'admin.html']);
+const BLOCKED_NAMES = new Set(['server.js', 'package.json', 'package-lock.json', 'admin.html', 'payments.html']);
 
 const DEFAULT_PACKAGES = [
   { label: '200 FF LIKE- প্রতিদিন ১ আইডিতে ১বার', name: '200 FF LIKE', price: 30 },
@@ -84,7 +84,9 @@ const TEXTS = [
   { id: 'hours', label: 'Support hours', def: 'সকাল ৮টা থেকে রাত ১২টা', max: 60 },
   { id: 'warn', label: 'Footer warning', def: '১৮ বছরের নিচে অভিভাবকের অনুমতি ছাড়া অর্ডার করা সম্পূর্ণ নিষিদ্ধ।', max: 300, multi: true },
   { id: 'dlTitle', label: 'App download title', def: 'DOWNLOAD OUR MOBILE APP', max: 60 },
-  { id: 'playUrl', label: 'Google Play link', def: '', max: 300, url: true }
+  { id: 'playUrl', label: 'Google Play link', def: '', max: 300, url: true },
+  { id: 'bkashNo', label: 'bKash number (Add Money)', def: '', max: 20, noApply: true },
+  { id: 'nagadNo', label: 'Nagad number (Add Money)', def: '', max: 20, noApply: true }
 ];
 
 function emptyCfg() { return { logo: null, ffBanner: null, banners: null, quick: null, images: null, prod: null, texts: null }; }
@@ -450,7 +452,7 @@ function applyTexts(html, inj) {
     html = html.replace(/(<p id="popText">)[\s\S]*?(<\/p>)/, function (m, a, b) { return a + esc(T.pop).split(/\r?\n/).join('<br>') + b; });
   }
   TEXTS.forEach(function (t) {
-    if (!T[t.id] || t.id === 'siteName' || t.id === 'pop' || t.id === 'playUrl') return;
+    if (!T[t.id] || t.noApply || t.id === 'siteName' || t.id === 'pop' || t.id === 'playUrl') return;
     const w = t.wrap || ['>', '<'];
     html = html.split(w[0] + t.def + w[1]).join(w[0] + esc(T[t.id]) + w[1]);
   });
@@ -489,6 +491,8 @@ function applySiteConfig(html) {
   html = applyProducts(html);
   html = applyTexts(html, inj);
   if (inj.length) html = html.replace('window.ACCOUNT_CONFIG = window.ACCOUNT_CONFIG || {};', function (m) { return m + '\n' + inj.join('\n'); });
+  const bi = html.lastIndexOf('</body>');
+  if (bi >= 0) html = html.slice(0, bi) + '<script src="/pay.js?v=1"></script>\n' + html.slice(bi);
   return html;
 }
 
@@ -805,6 +809,7 @@ async function handlePlayer(req, res) {
 async function handleApi(req, res, pathname) {
   try {
     if (req.method === 'GET' && pathname === '/api/player') return await handlePlayer(req, res);
+    if (pathname === '/api/wallet' || pathname === '/api/pay/info' || pathname === '/api/pay/submit') return await handlePay(req, res, pathname);
     if (req.method === 'POST' && pathname === '/api/logout') {
       addCookie(req, res, USER_COOKIE, '', 0);
       return sendJson(res, 200, { ok: true });
@@ -833,6 +838,8 @@ async function handleApi(req, res, pathname) {
       revokedBefore = Date.now();
       return sendJson(res, 200, { ok: true });
     }
+
+    if (pathname === '/api/admin/payments' || pathname === '/api/admin/payment') return await handleAdminPay(req, res, pathname);
 
     if (req.method === 'GET' && pathname === '/api/admin/config') {
       return sendJson(res, 200, currentView());
@@ -985,6 +992,169 @@ async function handleApi(req, res, pathname) {
   }
 }
 
+// =======================================================
+// WALLET + ADD MONEY (বিকাশ / নগদ, ম্যানুয়াল ভেরিফাই)
+// Render Environment: DATABASE_URL (Postgres)। নম্বর বসাবেন /admin/payments পেজ থেকে।
+// =======================================================
+const PAY_MIN = 10;
+const PAY_MAX = 50000;
+const DB_URL = (process.env.DATABASE_URL || '').trim();
+let pool = null;
+if (DB_URL) {
+  try {
+    const { Pool } = require('pg');
+    pool = new Pool({
+      connectionString: DB_URL,
+      ssl: /\.render\.com|sslmode=require/i.test(DB_URL) ? { rejectUnauthorized: false } : false,
+      max: 5
+    });
+    pool.on('error', function (e) { console.log('pg pool error:', e.message); });
+  } catch (e) {
+    console.log('⚠️  "pg" প্যাকেজ পাওয়া যায়নি — package.json এ dependencies যোগ করে আবার Deploy করুন');
+  }
+} else {
+  console.log('⚠️  DATABASE_URL সেট নেই — ওয়ালেট/Add Money বন্ধ থাকবে');
+}
+
+let dbInit = null;
+function dbReady() {
+  if (!dbInit) {
+    dbInit = pool.query(
+      "CREATE TABLE IF NOT EXISTS wallets (" +
+      " user_sub TEXT PRIMARY KEY, email TEXT, name TEXT," +
+      " balance NUMERIC(12,2) NOT NULL DEFAULT 0, updated_at TIMESTAMPTZ NOT NULL DEFAULT now());" +
+      "CREATE TABLE IF NOT EXISTS payments (" +
+      " id BIGSERIAL PRIMARY KEY, user_sub TEXT NOT NULL, email TEXT, name TEXT," +
+      " amount NUMERIC(12,2) NOT NULL, method TEXT NOT NULL, sender TEXT, trxid TEXT NOT NULL," +
+      " status TEXT NOT NULL DEFAULT 'pending'," +
+      " created_at TIMESTAMPTZ NOT NULL DEFAULT now(), decided_at TIMESTAMPTZ);" +
+      "CREATE UNIQUE INDEX IF NOT EXISTS payments_trx_uq ON payments (upper(trxid)) WHERE status <> 'rejected';" +
+      "CREATE INDEX IF NOT EXISTS payments_user_idx ON payments (user_sub, id DESC);"
+    ).catch(function (e) { dbInit = null; throw e; });
+  }
+  return dbInit;
+}
+
+function payNumbers() {
+  const T = config.texts || {};
+  const clean = function (v) { return String(v || '').replace(/[^0-9+]/g, '').slice(0, 20); };
+  return {
+    bkash: clean(T.bkashNo || process.env.PAY_BKASH_NUMBER),
+    nagad: clean(T.nagadNo || process.env.PAY_NAGAD_NUMBER)
+  };
+}
+
+function sameOrigin(req) {
+  const o = req.headers.origin;
+  if (!o) return true;
+  try { return new URL(o).host === req.headers.host; } catch (e) { return false; }
+}
+
+async function handlePay(req, res, pathname) {
+  const u = getUser(req);
+  if (!u) return sendJson(res, 401, { error: 'আগে লগইন করুন' });
+  if (!pool) return sendJson(res, 503, { error: 'ওয়ালেট সিস্টেম এখনো চালু হয়নি' });
+  try {
+    await dbReady();
+
+    if (req.method === 'GET' && pathname === '/api/pay/info') {
+      const n = payNumbers(), methods = [];
+      if (n.bkash) methods.push({ id: 'bkash', name: 'bKash', number: n.bkash });
+      if (n.nagad) methods.push({ id: 'nagad', name: 'Nagad', number: n.nagad });
+      return sendJson(res, 200, { methods: methods, min: PAY_MIN, max: PAY_MAX });
+    }
+
+    if (req.method === 'GET' && pathname === '/api/wallet') {
+      const w = await pool.query('SELECT balance FROM wallets WHERE user_sub=$1', [u.sub]);
+      const p = await pool.query('SELECT id, amount, method, trxid, status, created_at FROM payments WHERE user_sub=$1 ORDER BY id DESC LIMIT 8', [u.sub]);
+      return sendJson(res, 200, {
+        balance: w.rows[0] ? Number(w.rows[0].balance) : 0,
+        payments: p.rows.map(function (r) { return { id: Number(r.id), amount: Number(r.amount), method: r.method, trxid: r.trxid, status: r.status, at: r.created_at }; })
+      });
+    }
+
+    if (req.method === 'POST' && pathname === '/api/pay/submit') {
+      if (!sameOrigin(req)) return sendJson(res, 403, { error: 'অনুরোধ গ্রহণ করা হয়নি' });
+      const b = await readJson(req, 4096);
+      const amount = Number(b.amount);
+      if (!Number.isInteger(amount) || amount < PAY_MIN || amount > PAY_MAX) return sendJson(res, 400, { error: 'টাকার পরিমাণ ' + PAY_MIN + ' থেকে ' + PAY_MAX + ' এর মধ্যে দিন' });
+      const method = String(b.method || '');
+      const nums = payNumbers();
+      if (method !== 'bkash' && method !== 'nagad') return sendJson(res, 400, { error: 'পেমেন্ট মেথড ঠিক নেই' });
+      if (!nums[method]) return sendJson(res, 400, { error: 'এই মেথড এখন বন্ধ আছে' });
+      const trxid = String(b.trxid || '').trim().toUpperCase();
+      if (!/^[A-Z0-9]{6,20}$/.test(trxid)) return sendJson(res, 400, { error: 'সঠিক ট্রানজেকশন আইডি দিন' });
+      let sender = String(b.sender || '').replace(/\s+/g, '');
+      if (sender && !/^(\+?88)?01\d{9}$/.test(sender)) return sendJson(res, 400, { error: 'পাঠানো নম্বরটি ঠিক নেই' });
+      if (!sender) sender = null;
+      const pend = await pool.query("SELECT count(*)::int AS n FROM payments WHERE user_sub=$1 AND status='pending'", [u.sub]);
+      if (pend.rows[0].n >= 5) return sendJson(res, 429, { error: 'আগের পেমেন্টগুলো যাচাই হওয়া পর্যন্ত অপেক্ষা করুন' });
+      try {
+        const r = await pool.query(
+          'INSERT INTO payments (user_sub, email, name, amount, method, sender, trxid) VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING id',
+          [u.sub, u.email, u.name, amount, method, sender, trxid]);
+        return sendJson(res, 200, { ok: true, id: Number(r.rows[0].id) });
+      } catch (e) {
+        if (e && e.code === '23505') return sendJson(res, 400, { error: 'এই ট্রানজেকশন আইডি আগে জমা দেওয়া হয়েছে' });
+        throw e;
+      }
+    }
+    return sendJson(res, 404, { error: 'Not found' });
+  } catch (e) {
+    if (e && (e.message === 'too_large' || e.message === 'bad_json')) return sendJson(res, 400, { error: 'ভুল ডাটা' });
+    console.log('pay error:', e && e.message);
+    return sendJson(res, 500, { error: 'সমস্যা হয়েছে, একটু পরে আবার চেষ্টা করুন' });
+  }
+}
+
+// অ্যাডমিন: পেন্ডিং পেমেন্ট দেখা, অ্যাপ্রুভ / রিজেক্ট (এখানে আসার আগেই isAuthed চেক হয়েছে)
+async function handleAdminPay(req, res, pathname) {
+  if (!pool) return sendJson(res, 503, { error: 'DATABASE_URL সেট নেই' });
+  try {
+    await dbReady();
+    if (req.method === 'GET' && pathname === '/api/admin/payments') {
+      const all = new URL(req.url, 'http://x').searchParams.get('status') === 'all';
+      const r = await pool.query(
+        'SELECT id, name, email, amount, method, sender, trxid, status, created_at, decided_at FROM payments ' +
+        (all ? '' : "WHERE status='pending' ") + 'ORDER BY id DESC LIMIT 100');
+      return sendJson(res, 200, { payments: r.rows.map(function (x) { x.id = Number(x.id); x.amount = Number(x.amount); return x; }) });
+    }
+    if (req.method === 'POST' && pathname === '/api/admin/payment') {
+      const b = await readJson(req, 2048);
+      const id = Number(b.id);
+      if (!Number.isInteger(id) || id < 1) return sendJson(res, 400, { error: 'ভুল আইডি' });
+      if (b.action === 'reject') {
+        const r = await pool.query("UPDATE payments SET status='rejected', decided_at=now() WHERE id=$1 AND status='pending'", [id]);
+        if (!r.rowCount) return sendJson(res, 400, { error: 'এটা আগেই প্রসেস হয়ে গেছে' });
+        return sendJson(res, 200, { ok: true });
+      }
+      if (b.action === 'approve') {
+        const c = await pool.connect();
+        try {
+          await c.query('BEGIN');
+          const r = await c.query("UPDATE payments SET status='approved', decided_at=now() WHERE id=$1 AND status='pending' RETURNING user_sub, email, name, amount", [id]);
+          if (!r.rowCount) { await c.query('ROLLBACK'); return sendJson(res, 400, { error: 'এটা আগেই প্রসেস হয়ে গেছে' }); }
+          const p = r.rows[0];
+          await c.query(
+            'INSERT INTO wallets (user_sub, email, name, balance) VALUES ($1,$2,$3,$4) ' +
+            'ON CONFLICT (user_sub) DO UPDATE SET balance = wallets.balance + EXCLUDED.balance, updated_at = now()',
+            [p.user_sub, p.email, p.name, p.amount]);
+          await c.query('COMMIT');
+          return sendJson(res, 200, { ok: true });
+        } catch (e) {
+          try { await c.query('ROLLBACK'); } catch (_) {}
+          throw e;
+        } finally { c.release(); }
+      }
+      return sendJson(res, 400, { error: 'ভুল কাজ' });
+    }
+    return sendJson(res, 404, { error: 'Not found' });
+  } catch (e) {
+    console.log('admin pay error:', e && e.message);
+    return sendJson(res, 500, { error: 'ডাটাবেস সমস্যা হয়েছে' });
+  }
+}
+
 const server = http.createServer((req, res) => {
   ready.then(function () { handle(req, res); }).catch(function () {
     try { res.writeHead(500, { 'Content-Type': 'text/plain; charset=utf-8' }); res.end('500 Internal Server Error'); } catch (e) {}
@@ -1026,6 +1196,14 @@ function handle(req, res) {
         'X-Frame-Options': 'DENY',
         'Referrer-Policy': 'no-referrer'
       });
+      res.end(data);
+    });
+  }
+
+  if (pathname === '/admin/payments' || pathname === '/admin/payments/') {
+    return fs.readFile(path.join(ROOT_DIR, 'payments.html'), function (err, data) {
+      if (err) { res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' }); return res.end('payments.html পাওয়া যায়নি'); }
+      res.writeHead(200, { 'Content-Type': MIME_TYPES['.html'], 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex, nofollow', 'X-Frame-Options': 'DENY', 'Referrer-Policy': 'no-referrer' });
       res.end(data);
     });
   }
