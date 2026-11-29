@@ -2,7 +2,20 @@
   "logo": null,
   "ffBanner": null,
   "banners": null,
-  "quick": null,
+  "quick": [
+    {
+      "label": "Telegram",
+      "url": "https://t.me/KomTopUp"
+    },
+    {
+      "label": "Join Group",
+      "url": ""
+    },
+    {
+      "label": "YouTube",
+      "url": ""
+    }
+  ],
   "images": null,
   "prod": null,
   "texts": {
