@@ -1018,7 +1018,6 @@ if (DB_URL) {
 } else {
   console.log('⚠️  DATABASE_URL সেট নেই — ওয়ালেট/Add Money বন্ধ থাকবে');
 }
-if (pool && SMS_SECRET.length >= 12) console.log('SMS অটো ভেরিফাই চালু — বিশ্বস্ত প্রেরক: ' + SMS_SENDERS.join(', ') + ' | অটো Approve সীমা: ৳' + AUTO_MAX);
 if (pool && SMS_SECRET.length < 12) console.log('⚠️  SMS_SECRET (১২+ অক্ষর) সেট নেই — অটো ভেরিফাই বন্ধ, শুধু ম্যানুয়াল Approve চলবে');
 
 let dbInit = null;
@@ -1487,6 +1486,7 @@ server.listen(PORT, '0.0.0.0', () => {
   console.log(`Server running on port ${PORT}`);
   if (!ADMIN_PASSWORD) console.log('⚠️  FFX-PASS সেট করা নেই — /admin লগইন বন্ধ থাকবে');
   if (!USE_GH && !process.env.DATA_DIR) console.log('⚠️  FFX-G বা DATA_DIR সেট নেই — Render এ restart/deploy হলে আপলোড ও সেটিংস মুছে যাবে');
+  if (pool && SMS_SECRET.length >= 12) console.log('SMS অটো ভেরিফাই চালু — বিশ্বস্ত প্রেরক: ' + SMS_SENDERS.join(', ') + ' | অটো Approve সীমা: ৳' + AUTO_MAX);
   console.log(GOOGLE_READY ? 'Google login: চালু' : '⚠️  Google login বন্ধ — ' + [
     G_ID ? 'GOOGLE-ID আছে' : 'GOOGLE-ID নেই/ফাঁকা',
     G_SECRET ? 'GOOGLE-SECRET আছে' : 'GOOGLE-SECRET নেই/ফাঁকা',
