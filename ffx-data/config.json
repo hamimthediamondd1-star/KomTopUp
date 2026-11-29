@@ -20,7 +20,9 @@
       "url": "https://youtube.com/@tungtung_g?si=G1Z81GYibCy6foId"
     }
   ],
-  "images": null,
+  "images": {
+    "pop": "img-pop-1795946608866.jpg"
+  },
   "prod": null,
   "texts": {
     "siteName": "Kom TopUp",
