@@ -1018,6 +1018,7 @@ if (DB_URL) {
 } else {
   console.log('⚠️  DATABASE_URL সেট নেই — ওয়ালেট/Add Money বন্ধ থাকবে');
 }
+if (pool && SMS_SECRET.length >= 12) console.log('SMS অটো ভেরিফাই চালু — বিশ্বস্ত প্রেরক: ' + SMS_SENDERS.join(', ') + ' | অটো Approve সীমা: ৳' + AUTO_MAX);
 if (pool && SMS_SECRET.length < 12) console.log('⚠️  SMS_SECRET (১২+ অক্ষর) সেট নেই — অটো ভেরিফাই বন্ধ, শুধু ম্যানুয়াল Approve চলবে');
 
 let dbInit = null;
@@ -1060,17 +1061,29 @@ function payNumbers() {
 
 function sameOrigin(req) {
   const o = req.headers.origin;
-  if (!o) return true;
-  try { return new URL(o).host === req.headers.host; } catch (e) { return false; }
+  if (o) { try { return new URL(o).host === req.headers.host; } catch (e) { return false; } }
+  const s = req.headers['sec-fetch-site'];
+  return !s || s === 'same-origin' || s === 'none';
 }
 
 // ---------- SMS পার্সিং ও অটো ম্যাচ ----------
+// শুধু এই প্রেরকের (SMS sender name) মেসেজই বিশ্বাসযোগ্য। আপনার ফোনে বিকাশ/নগদের SMS যে নামে আসে সেটাই দিন।
+// ভিন্ন হলে Render এ SMS_SENDERS দিন, যেমন: bKash,NAGAD
+const SMS_SENDERS = String(process.env.SMS_SENDERS || 'bkash,nagad').toLowerCase().split(',')
+  .map(function (s) { return s.trim().replace(/[^a-z0-9]/g, ''); }).filter(Boolean);
+// এর বেশি টাকার পেমেন্ট নিজে থেকে Approve হবে না, অ্যাডমিন দেখে করবেন
+const AUTO_MAX = Math.max(0, parseInt(process.env.SMS_AUTO_MAX, 10) || 5000);
+function smsFromOk(from) {
+  const f = String(from || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+  return !!f && SMS_SENDERS.indexOf(f) !== -1;
+}
+function last10(v) { return String(v || '').replace(/\D/g, '').slice(-10); }
 function parseMoneySms(text, from) {
   const t = String(text || '');
   const f = String(from || '');
-  const out = { method: null, amount: null, trxid: null, sender: null, received: false };
-  if (/bkash/i.test(f) || /bkash/i.test(t)) out.method = 'bkash';
-  else if (/nagad/i.test(f) || /nagad/i.test(t)) out.method = 'nagad';
+  const out = { method: null, amount: null, trxid: null, sender: null, received: false, fromOk: smsFromOk(f) };
+  if (/bkash/i.test(f)) out.method = 'bkash';
+  else if (/nagad/i.test(f)) out.method = 'nagad';
   out.received = /(received|cash\s*in|money\s*received)/i.test(t) && !/(you\s+have\s+(sent|paid)|cash\s*out|payment\s+to|bill\s+pay|recharge)/i.test(t);
   let m = t.match(/(?:Tk|BDT|৳)\.?\s*([0-9][0-9,]*(?:\.[0-9]+)?)/i);
   if (m) out.amount = Number(m[1].replace(/,/g, ''));
@@ -1095,12 +1108,15 @@ async function autoApprove(trxid) {
   const c = await pool.connect();
   try {
     await c.query('BEGIN');
-    const s = await c.query('SELECT id, method, amount FROM sms_in WHERE upper(trxid)=upper($1) AND ok=true AND payment_id IS NULL FOR UPDATE', [trxid]);
+    const s = await c.query('SELECT id, method, amount, sender FROM sms_in WHERE upper(trxid)=upper($1) AND ok=true AND payment_id IS NULL FOR UPDATE', [trxid]);
     if (!s.rowCount) { await c.query('ROLLBACK'); return false; }
-    const p = await c.query("SELECT id, user_sub, email, name, amount, method FROM payments WHERE upper(trxid)=upper($1) AND status='pending' FOR UPDATE", [trxid]);
+    const p = await c.query("SELECT id, user_sub, email, name, amount, method, sender FROM payments WHERE upper(trxid)=upper($1) AND status='pending' FOR UPDATE", [trxid]);
     if (!p.rowCount) { await c.query('ROLLBACK'); return false; }
     const sm = s.rows[0], pm = p.rows[0];
     if (Number(sm.amount) !== Number(pm.amount) || (sm.method && sm.method !== pm.method)) { await c.query('ROLLBACK'); return false; }
+    // যে নম্বর থেকে টাকা এসেছে (SMS) আর ইউজারের দেওয়া নম্বর মিলতে হবে; না মিললে বা না থাকলে ম্যানুয়াল যাচাই
+    if (!sm.sender || !pm.sender || last10(sm.sender) !== last10(pm.sender)) { await c.query('ROLLBACK'); return false; }
+    if (Number(pm.amount) > AUTO_MAX) { await c.query('ROLLBACK'); return false; }
     await c.query("UPDATE payments SET status='approved', decided_at=now() WHERE id=$1", [pm.id]);
     await creditWallet(c, pm);
     await c.query('UPDATE sms_in SET payment_id=$1 WHERE id=$2', [pm.id, sm.id]);
@@ -1137,7 +1153,7 @@ async function handleSms(req, res) {
   try {
     await dbReady();
     const p = parseMoneySms(text, from);
-    const ok = !!(p.received && p.amount && p.trxid);
+    const ok = !!(p.fromOk && p.received && p.amount && p.trxid);
     const ins = await pool.query(
       'INSERT INTO sms_in (method, amount, trxid, sender, raw, ok) VALUES ($1,$2,$3,$4,$5,$6) ON CONFLICT DO NOTHING RETURNING id',
       [p.method, p.amount, p.trxid, p.sender, String(from + ' | ' + text).slice(0, 600), ok]);

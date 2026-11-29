@@ -111,12 +111,13 @@
     sh.appendChild(ol);
     var trx = el('input', 'py-in'); trx.type = 'text'; trx.placeholder = 'ট্রানজেকশন আইডি (TrxID)'; trx.maxLength = 20;
     trx.autocomplete = 'off'; trx.autocapitalize = 'characters'; trx.style.textTransform = 'uppercase';
-    var snd = el('input', 'py-in'); snd.type = 'tel'; snd.placeholder = 'যে নম্বর থেকে পাঠিয়েছেন (ঐচ্ছিক)'; snd.maxLength = 14; snd.inputMode = 'numeric';
+    var snd = el('input', 'py-in'); snd.type = 'tel'; snd.placeholder = 'যে নম্বর থেকে পাঠিয়েছেন (01XXXXXXXXX)'; snd.maxLength = 14; snd.inputMode = 'numeric';
     var go = el('button', 'py-go', 'ভেরিফাই'); go.type = 'button';
     go.onclick = function () {
       if (busy) return;
       var t = trx.value.trim();
       if (t.length < 6) { toast('সঠিক ট্রানজেকশন আইডি লিখুন'); trx.focus(); return; }
+      if (!/^(\+?88)?01\d{9}$/.test(snd.value.trim())) { toast('যে নম্বর থেকে টাকা পাঠিয়েছেন সেটা লিখুন'); snd.focus(); return; }
       busy = true; go.disabled = true; go.textContent = 'অপেক্ষা করুন...';
       api('/api/pay/submit', { amount: amount, method: m.id, trxid: t, sender: snd.value.trim() })
         .then(function (j) { busy = false; stepDone(j && j.auto); loadWallet(); })
