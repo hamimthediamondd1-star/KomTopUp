@@ -119,7 +119,9 @@ function sanitizePackages(list) {
     if (!label) throw new Error('প্যাকেজ ' + (i + 1) + ': নাম/বিবরণ ফাঁকা');
     if (!Number.isFinite(price) || price < 0 || price > 10000000) throw new Error('প্যাকেজ ' + (i + 1) + ': প্রাইস ঠিক নেই');
     if (!name) name = label;
-    return { label: label, name: name, price: Math.round(price * 100) / 100 };
+    const o = { label: label, name: name, price: Math.round(price * 100) / 100 };
+    if (p && p.off === true) o.off = true;
+    return o;
   });
 }
 
@@ -375,8 +377,9 @@ function esc(s) {
 
 function packagesHtml(list) {
   return list.map(function (p) {
-    return '        <button type="button" class="pk" data-name="' + esc(p.name) + '" data-price="' + esc(p.price) +
-      '"><span>' + esc(p.label) + '</span><b>BDT ' + esc(p.price) + '</b></button>';
+    const off = p.off === true;
+    return '        <button type="button" class="pk' + (off ? ' off' : '') + '" data-name="' + esc(p.name) + '" data-price="' + esc(p.price) + '"' + (off ? ' disabled aria-disabled="true"' : '') +
+      '><span>' + esc(p.label) + '</span><b>' + (off ? 'স্টক শেষ' : 'BDT ' + esc(p.price)) + '</b></button>';
   }).join('\n');
 }
 
@@ -788,7 +791,7 @@ async function handlePlayer(req, res) {
   if (!/^\d{6,15}$/.test(uid)) return sendJson(res, 400, { error: 'সঠিক প্লেয়ার আইডি দিন' });
   const now = Date.now();
   if (now - playerGlobal.t > 60000) playerGlobal = { n: 0, t: now };
-  const key = ((req.headers['x-forwarded-for'] || '').split(',')[0].trim()) || req.socket.remoteAddress || 'x';
+  const key = clientIp(req) || 'x';
   const h = playerHits.get(key);
   if (!h || now - h.t > 60000) playerHits.set(key, { n: 1, t: now }); else h.n++;
   if (++playerGlobal.n > 600 || playerHits.get(key).n > 60) return sendJson(res, 429, { error: 'অনেক বেশি চেক হয়েছে, একটু পরে চেষ্টা করুন' });
@@ -807,6 +810,22 @@ async function handlePlayer(req, res) {
 }
 
 
+
+// ---------- অ্যাডমিন Telegram নোটিফিকেশন (Render Environment: TG_BOT_TOKEN, TG_CHAT_ID) ----------
+const TG_TOKEN = String(process.env.TG_BOT_TOKEN || process.env['TG-BOT-TOKEN'] || '').trim();
+const TG_CHAT = String(process.env.TG_CHAT_ID || process.env['TG-CHAT-ID'] || '').trim();
+function notifyTg(text) {
+  if (!TG_TOKEN || !TG_CHAT) return;
+  try {
+    fetch('https://api.telegram.org/bot' + TG_TOKEN + '/sendMessage', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ chat_id: TG_CHAT, text: String(text).slice(0, 900), disable_web_page_preview: true }),
+      signal: AbortSignal.timeout(8000)
+    }).catch(function () {});
+  } catch (e) {}
+}
+
 // ---------- হোম পেজের "Latest Orders" (পাবলিক, নাম মাস্ক করা, UID দেখানো হয় না) ----------
 let latestCache = { t: 0, d: null };
 function maskName(n) {
@@ -821,9 +840,9 @@ async function handleLatestOrders(req, res) {
   if (latestCache.d && now - latestCache.t < 20000) return sendJson(res, 200, latestCache.d);
   try {
     await dbReady();
-    const r = await pool.query("SELECT name, product_title, pkg_label, price, status, created_at FROM orders WHERE status IN ('completed','cancelled','pending') ORDER BY id DESC LIMIT 12");
+    const r = await pool.query("SELECT name, product_title, pkg_name, pkg_label, price, status, created_at FROM orders WHERE status IN ('completed','cancelled','pending') ORDER BY id DESC LIMIT 12");
     const d = { orders: r.rows.map(function (x) {
-      return { name: maskName(x.name), item: [x.product_title, x.pkg_label].filter(Boolean).join(' · '), price: Number(x.price), status: x.status, at: x.created_at };
+      return { name: maskName(x.name), item: [x.product_title, x.pkg_name || x.pkg_label].filter(Boolean).join(' · ').slice(0, 60), price: Number(x.price), status: x.status, at: x.created_at };
     }) };
     latestCache = { t: now, d: d };
     return sendJson(res, 200, d);
@@ -1266,6 +1285,7 @@ async function handlePay(req, res, pathname) {
         throw e;
       }
       const auto = await autoApprove(trxid);
+      if (!auto) notifyTg('💳 পেমেন্ট যাচাই বাকি #' + id + '\n' + amount + '৳ · ' + method + '\nTrxID: ' + trxid + (sender ? '\nনম্বর: ' + sender : '') + '\nকাস্টমার: ' + (u.name || u.email));
       return sendJson(res, 200, { ok: true, id: id, auto: auto });
     }
 
@@ -1279,6 +1299,7 @@ async function handlePay(req, res, pathname) {
       const name = String(b.name || ''), want = Number(b.price);
       const pkg = productPackages(key).filter(function (p) { return p.name === name && Number(p.price) === want; })[0];
       if (!pkg) return sendJson(res, 400, { error: 'প্যাকেজটি আর পাওয়া যাচ্ছে না, পেজ রিফ্রেশ করুন' });
+      if (pkg.off) return sendJson(res, 400, { error: 'এই প্যাকেজ এখন স্টকে নেই' });
       const price = Number(pkg.price);
       if (!(price > 0)) return sendJson(res, 400, { error: 'প্যাকেজের দাম ঠিক নেই' });
       const pend = await pool.query("SELECT count(*)::int AS n FROM orders WHERE user_sub=$1 AND status='pending'", [u.sub]);
@@ -1292,6 +1313,7 @@ async function handlePay(req, res, pathname) {
           'INSERT INTO orders (user_sub, email, name, product, product_title, pkg_name, pkg_label, price, player_uid) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING id',
           [u.sub, u.email, u.name, key, productTitle(key), pkg.name, pkg.label, price, uid]);
         await c.query('COMMIT');
+        notifyTg('🛒 নতুন অর্ডার #' + Number(o.rows[0].id) + '\n' + productTitle(key) + ' · ' + pkg.label + '\nদাম: ' + price + '৳\nUID: ' + uid + '\nকাস্টমার: ' + (u.name || u.email));
         return sendJson(res, 200, { ok: true, id: Number(o.rows[0].id), balance: Number(w.rows[0].balance) });
       } catch (e) {
         try { await c.query('ROLLBACK'); } catch (_) {}
@@ -1407,6 +1429,11 @@ function handle(req, res) {
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
   res.setHeader('X-Frame-Options', 'SAMEORIGIN');
+  res.setHeader('Strict-Transport-Security', 'max-age=15552000');
+  if (req.url === '/healthz') {
+    res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' });
+    return res.end(req.method === 'HEAD' ? undefined : 'ok');
+  }
   let pathname;
   try {
     pathname = decodeURI(req.url.split('?')[0]);

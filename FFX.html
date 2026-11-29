@@ -942,6 +942,18 @@ html,body,.pk,.po,.btn,.pay,.q,.card,.nav a,.pv-back{touch-action:manipulation}
 .lo-empty{color:var(--mu);font-size:13px;padding:6px 2px}
 .legal-links{display:flex;justify-content:center;gap:16px;margin:14px 0 4px;font-size:13px}
 .legal-links a{color:var(--mu);text-decoration:underline}
+
+/* STOCK OFF */
+.pk.off{opacity:.5;cursor:not-allowed;filter:grayscale(1)}
+.pk.off:hover{border-color:var(--bd)}
+.pk.off b{color:#b91c1c;font-size:13px}
+/* TUTORIAL + FAQ */
+.tut{margin:14px 0 0;text-decoration:none;color:inherit}
+.tut small{display:block;color:var(--mu);font-size:12.5px;margin-top:2px}
+.faq{margin:18px 0 6px}
+.faq details{background:var(--card);border:1px solid var(--bd);border-radius:14px;padding:12px 14px;margin-bottom:8px}
+.faq summary{cursor:pointer;font-weight:700;font-size:14.5px;line-height:1.6}
+.faq details p{margin:8px 0 0;color:var(--mu);font-size:13.5px;line-height:1.85}
 </style>
 </head>
 <body>
@@ -1022,9 +1034,25 @@ html,body,.pk,.po,.btn,.pay,.q,.card,.nav a,.pv-back{touch-action:manipulation}
   </div>
 
 
+  <a class="help tut" href="#" data-link="youtube-channel">
+    <span class="ti"><svg class="f"><use href="#yt"/></svg></span>
+    <span><b>কীভাবে অর্ডার করবেন?</b><small>ভিডিও টিউটোরিয়াল দেখুন</small></span>
+    <span class="go"><svg class="i"><use href="#arr"/></svg></span>
+  </a>
+
   <section class="lo" id="latestOrders" aria-label="Latest Orders">
     <div class="sec"><h2><em>LATEST ORDERS</em></h2></div>
     <div class="lo-list" id="loList"><div class="lo-empty">লোড হচ্ছে...</div></div>
+  </section>
+
+  <section class="faq" id="faq" aria-label="সাধারণ প্রশ্ন">
+    <div class="sec"><h2><em>সাধারণ প্রশ্ন</em></h2></div>
+    <details><summary>কীভাবে টপআপ অর্ডার করব?</summary><p>প্রথমে Google দিয়ে লগইন করুন, তারপর Add Money থেকে bKash বা Nagad দিয়ে ওয়ালেটে টাকা যোগ করুন। এরপর পছন্দের প্রোডাক্টে গিয়ে Player UID দিন, প্যাকেজ সিলেক্ট করে অর্ডার করুন।</p></details>
+    <details><summary>Add Money করলে টাকা কখন ওয়ালেটে আসে?</summary><p>সঠিক ট্রানজেকশন আইডি দিলে পেমেন্ট যাচাই হওয়ার পর টাকা ওয়ালেটে যোগ হয়। অটো যাচাই হলে সাথে সাথে, না হলে অ্যাডমিন দেখে যোগ করেন। দেরি হলে Telegram-এ ট্রানজেকশন আইডি সহ জানান।</p></details>
+    <details><summary>অর্ডারের স্ট্যাটাস কোথায় দেখব?</summary><p>নিচের My Orders ট্যাবে। অর্ডার প্রথমে প্রসেসিং থাকে, সম্পন্ন হলে স্ট্যাটাস সম্পন্ন দেখাবে।</p></details>
+    <details><summary>ভুল UID দিলে কী হবে?</summary><p>ভুল UID-তে টপআপ চলে গেলে ফেরত বা পুনরায় দেওয়া সম্ভব নয়। অর্ডারের আগে UID Checker দিয়ে আইডি যাচাই করে নিন।</p></details>
+    <details><summary>অর্ডার বাতিল হলে টাকা কোথায় যাবে?</summary><p>অর্ডার বাতিল হলে টাকা আপনার ওয়ালেটে ফেরত যায়।</p></details>
+    <details><summary>১৮ বছরের নিচে কি অর্ডার করা যাবে?</summary><p>না, অভিভাবকের অনুমতি ছাড়া ১৮ বছরের নিচের কেউ অর্ডার করতে পারবেন না।</p></details>
   </section>
 
   <section class="seo" aria-label="About Free Fire Topup">
@@ -3287,5 +3315,6 @@ window.addEventListener('load', function(){ if (typeof syncAccountLinks === 'fun
   load(); setInterval(function(){if(!document.hidden)load()},30000);
 })();
 </script>
+<script type="application/ld+json">{"@context": "https://schema.org", "@type": "FAQPage", "mainEntity": [{"@type": "Question", "name": "কীভাবে টপআপ অর্ডার করব?", "acceptedAnswer": {"@type": "Answer", "text": "প্রথমে Google দিয়ে লগইন করুন, তারপর Add Money থেকে bKash বা Nagad দিয়ে ওয়ালেটে টাকা যোগ করুন। এরপর পছন্দের প্রোডাক্টে গিয়ে Player UID দিন, প্যাকেজ সিলেক্ট করে অর্ডার করুন।"}}, {"@type": "Question", "name": "Add Money করলে টাকা কখন ওয়ালেটে আসে?", "acceptedAnswer": {"@type": "Answer", "text": "সঠিক ট্রানজেকশন আইডি দিলে পেমেন্ট যাচাই হওয়ার পর টাকা ওয়ালেটে যোগ হয়। অটো যাচাই হলে সাথে সাথে, না হলে অ্যাডমিন দেখে যোগ করেন। দেরি হলে Telegram-এ ট্রানজেকশন আইডি সহ জানান।"}}, {"@type": "Question", "name": "অর্ডারের স্ট্যাটাস কোথায় দেখব?", "acceptedAnswer": {"@type": "Answer", "text": "নিচের My Orders ট্যাবে। অর্ডার প্রথমে প্রসেসিং থাকে, সম্পন্ন হলে স্ট্যাটাস সম্পন্ন দেখাবে।"}}, {"@type": "Question", "name": "ভুল UID দিলে কী হবে?", "acceptedAnswer": {"@type": "Answer", "text": "ভুল UID-তে টপআপ চলে গেলে ফেরত বা পুনরায় দেওয়া সম্ভব নয়। অর্ডারের আগে UID Checker দিয়ে আইডি যাচাই করে নিন।"}}, {"@type": "Question", "name": "অর্ডার বাতিল হলে টাকা কোথায় যাবে?", "acceptedAnswer": {"@type": "Answer", "text": "অর্ডার বাতিল হলে টাকা আপনার ওয়ালেটে ফেরত যায়।"}}, {"@type": "Question", "name": "১৮ বছরের নিচে কি অর্ডার করা যাবে?", "acceptedAnswer": {"@type": "Answer", "text": "না, অভিভাবকের অনুমতি ছাড়া ১৮ বছরের নিচের কেউ অর্ডার করতে পারবেন না।"}}]}</script>
 </body>
 </html>
