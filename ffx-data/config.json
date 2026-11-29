@@ -93,7 +93,7 @@
         {
           "label": "610 Diamond",
           "name": "610 Diamond",
-          "price": 495
+          "price": 395
         },
         {
           "label": "850 Diamond",
@@ -108,7 +108,12 @@
         {
           "label": "2530 Diamond",
           "name": "2530 Diamond",
-          "price": 1610
+          "price": 1600
+        },
+        {
+          "label": "3140",
+          "name": "3140",
+          "price": 1890
         },
         {
           "label": "5060 Diamond",
