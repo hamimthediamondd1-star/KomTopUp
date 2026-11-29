@@ -393,7 +393,7 @@ function parseDefaults(html) {
     const e = s < 0 ? -1 : html.indexOf('</main>', s);
     if (s >= 0 && e > s) {
       const seg = html.slice(s, e);
-      let m = seg.match(/<h1>([\s\S]*?)<\/h1>/); if (m) d.title = unesc(stripTags(m[1])).trim();
+      let m = seg.match(/<h[12]>([\s\S]*?)<\/h[12]>/); if (m) d.title = unesc(stripTags(m[1])).trim();
       m = seg.match(/<span class="pv-pill">(?:<svg[\s\S]*?<\/svg>)?([\s\S]*?)<\/span>/); if (m) d.pill = unesc(m[1]).trim();
       const gm = p.grid && seg.match(new RegExp('<div class="pk-grid" id="' + p.grid + '">([\\s\\S]*?)</div>'));
       if (gm) {
@@ -427,7 +427,7 @@ function applyProducts(html) {
     const e = s < 0 ? -1 : html.indexOf('</main>', s);
     if (s < 0 || e < 0) return;
     let seg = html.slice(s, e);
-    if (c.title) seg = seg.replace(/(<h1>)[\s\S]*?(<\/h1>)/, function (m, a, b) { return a + esc(c.title) + b; });
+    if (c.title) seg = seg.replace(/(<h[12]>)[\s\S]*?(<\/h[12]>)/, function (m, a, b) { return a + esc(c.title) + b; });
     if (c.pill) seg = seg.replace(/(<span class="pv-pill">(?:<svg[\s\S]*?<\/svg>)?)[\s\S]*?(<\/span>)/, function (m, a, b) { return a + esc(c.pill) + b; });
     if (c.packages && p.grid) seg = seg.replace(new RegExp('(<div class="pk-grid" id="' + p.grid + '">)[\\s\\S]*?(</div>)'), function (m, a, b) { return a + '\n' + packagesHtml(c.packages) + '\n      ' + b; });
     if (c.rules) seg = seg.replace(/(<ul class="rl">)[\s\S]*?(<\/ul>)/, function (m, a, b) { return a + '\n' + c.rules.map(function (r) { return '        <li>' + esc(r) + '</li>'; }).join('\n') + '\n      ' + b; });
@@ -466,7 +466,7 @@ function applySiteConfig(html) {
 
   if (config.banners) {
     const slides = config.banners.map(function (e, i) {
-      return '      <div class="slide"><img src="' + esc(bannerSrc(e)) + '" alt="Banner ' + (i + 1) + '" draggable="false" decoding="async"></div>';
+      return '      <div class="slide"><img src="' + esc(bannerSrc(e)) + '" alt="Free Fire Topup Offer Banner ' + (i + 1) + '" draggable="false" decoding="async"></div>';
     }).join('\n');
     const dots = config.banners.map(function (e, i) { return '<i' + (i === 0 ? ' class="on"' : '') + '></i>'; }).join('');
     html = html.replace(/(<div class="track" id="track">)[\s\S]*?(<\/div>\s*<div class="dots" id="dots">)[\s\S]*?(<\/div>)/, function (m, a, b, c) {
