@@ -886,7 +886,7 @@ async function handleApi(req, res, pathname) {
       return sendJson(res, 200, { ok: true });
     }
 
-    if (['/api/admin/payments', '/api/admin/payment', '/api/admin/orders', '/api/admin/order', '/api/admin/sms'].indexOf(pathname) !== -1) return await handleAdminPay(req, res, pathname);
+    if (['/api/admin/payments', '/api/admin/payment', '/api/admin/orders', '/api/admin/order', '/api/admin/sms', '/api/admin/wallets'].indexOf(pathname) !== -1) return await handleAdminPay(req, res, pathname);
 
     if (req.method === 'GET' && pathname === '/api/admin/config') {
       return sendJson(res, 200, currentView());
@@ -1334,6 +1334,15 @@ async function handleAdminPay(req, res, pathname) {
   try {
     await dbReady();
     const all = new URL(req.url, 'http://x').searchParams.get('status') === 'all';
+
+    if (req.method === 'GET' && pathname === '/api/admin/wallets') {
+      const r = await pool.query('SELECT name, email, balance, updated_at FROM wallets ORDER BY balance DESC, updated_at DESC LIMIT 500');
+      const t = await pool.query('SELECT count(*)::int AS n, COALESCE(sum(balance),0) AS total FROM wallets');
+      return sendJson(res, 200, {
+        count: t.rows[0].n, total: Number(t.rows[0].total),
+        wallets: r.rows.map(function (x) { return { name: x.name || '', email: x.email || '', balance: Number(x.balance), at: x.updated_at }; })
+      });
+    }
 
     if (req.method === 'GET' && pathname === '/api/admin/payments') {
       const r = await pool.query(

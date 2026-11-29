@@ -27,10 +27,12 @@ code{background:#f1f5f9;padding:2px 6px;border-radius:6px;font-size:12.5px;word-
   <div class="tabs">
     <button id="t-orders" class="on" type="button">অর্ডার<b id="c-orders"></b></button>
     <button id="t-payments" type="button">পেমেন্ট<b id="c-payments"></b></button>
+    <button id="t-users" type="button">ইউজার</button>
     <button id="t-sms" type="button">SMS</button>
     <button id="t-set" type="button">সেটিংস</button>
   </div>
   <div class="sub" id="sub"><button id="s-p" class="on" type="button">Pending</button><button id="s-a" type="button">সব</button></div>
+  <div id="usrbar" style="display:none"><input id="usq" type="search" placeholder="নাম বা ইমেইল দিয়ে খুঁজুন" style="width:100%;padding:10px;margin:8px 0;border:1px solid #ccc;border-radius:10px;font-size:14px"></div>
   <div id="list"></div>
   <div id="set" style="display:none">
     <div class="card">
@@ -103,15 +105,31 @@ function loadSms(){return api('/api/admin/sms').then(function(j){
   kv(c,[['TrxID',s.trxid||'-'],['মেথড',s.method||'-'],['সময়',fmt(s.created_at)]]);
   var raw=el('div','k',s.raw||'');c.appendChild(raw);box.appendChild(c)})})}
 
+var usersData=null;
+function drawUsers(){
+  var box=$('list');box.innerHTML='';
+  if(!usersData)return;
+  var q=($('usq').value||'').trim().toLowerCase();
+  var top=el('div','card');top.appendChild(el('b',null,'মোট ইউজার: '+usersData.count+'  |  সবার ওয়ালেট মিলিয়ে: ৳ '+usersData.total));box.appendChild(top);
+  var list=usersData.wallets.filter(function(w){return !q||(w.name+' '+w.email).toLowerCase().indexOf(q)!==-1});
+  if(!list.length){empty(box,'কাউকে পাওয়া যায়নি');return}
+  list.forEach(function(w){
+    var c=el('div','card'),r=el('div','row');
+    r.appendChild(el('span','amt','৳ '+w.balance));c.appendChild(r);
+    kv(c,[['নাম',w.name||'-'],['ইমেইল',w.email||'-'],['শেষ আপডেট',fmt(w.at)]]);
+    box.appendChild(c)});
+}
+function loadUsers(){return api('/api/admin/wallets').then(function(j){usersData=j;drawUsers()})}
 function act(p,b,cb){api(p,b).then(function(){toast('হয়েছে ✓');cb()}).catch(function(e){toast(e.message);cb()})}
 function loadAll(){
  api('/api/admin/orders?status=pending').then(function(j){badge('c-orders',j.orders.length)}).catch(function(){});
  api('/api/admin/payments?status=pending').then(function(j){badge('c-payments',j.payments.length)}).catch(function(){});
  if(tab==='orders')return loadOrders().catch(function(e){toast(e.message)});
  if(tab==='payments')return loadPayments().catch(function(e){toast(e.message)});
+ if(tab==='users')return loadUsers().catch(function(e){toast(e.message)});
  if(tab==='sms')return loadSms().catch(function(e){toast(e.message)});
 }
-function setTab(t){tab=t;['orders','payments','sms','set'].forEach(function(x){$('t-'+x).className=x===t?'on':''});
+function setTab(t){tab=t;$('usrbar').style.display=t==='users'?'block':'none';['orders','payments','users','sms','set'].forEach(function(x){$('t-'+x).className=x===t?'on':''});
  $('sub').style.display=(t==='orders'||t==='payments')?'flex':'none';$('list').style.display=t==='set'?'none':'block';$('set').style.display=t==='set'?'block':'none';
  if(t==='set')loadSet();else loadAll()}
 function loadSet(){
@@ -119,7 +137,8 @@ function loadSet(){
  api('/api/admin/sms').then(function(j){$('smsState').textContent=j.enabled?'✓ SMS_SECRET সেট আছে (অটো ভেরিফাই চালু)':'✗ SMS_SECRET সেট নেই (অটো ভেরিফাই বন্ধ)'}).catch(function(){});
  $('hook').textContent=location.origin+'/api/sms-hook?key=আপনার_SMS_SECRET';
 }
-['orders','payments','sms','set'].forEach(function(x){$('t-'+x).onclick=function(){setTab(x)}});
+['orders','payments','users','sms','set'].forEach(function(x){$('t-'+x).onclick=function(){setTab(x)}});
+$('usq').oninput=drawUsers;
 $('s-p').onclick=function(){all=false;$('s-p').className='on';$('s-a').className='';loadAll()};
 $('s-a').onclick=function(){all=true;$('s-a').className='on';$('s-p').className='';loadAll()};
 $('sv').onclick=function(){api('/api/admin/texts',{texts:{bkashNo:$('bk').value.trim(),nagadNo:$('ng').value.trim()}}).then(function(){toast('সেভ হয়েছে ✓')}).catch(function(e){toast(e.message)})};
