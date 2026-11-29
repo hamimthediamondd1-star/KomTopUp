@@ -29,30 +29,30 @@
         {
           "label": "200 FF LIKE- প্রতিদিন ১ আইডিতে ১বার",
           "name": "200 FF LIKE",
-          "price": 30
+          "price": 20
         },
         {
           "label": "3000 FF LIKE- 15 দিন এ পাবেন",
           "name": "3000 FF LIKE",
-          "price": 450
+          "price": 300
         },
         {
           "label": "6000 FF LIKE- 30 দিন এ পাবেন",
           "name": "6000 FF LIKE",
-          "price": 900
+          "price": 600
         },
         {
           "label": "12000 FF LIKE- 60 দিন এ পাবেন",
           "name": "12000 FF LIKE",
-          "price": 1800
+          "price": 1200
         }
       ]
     }
   },
   "texts": {
     "siteName": "Kom TopUp",
+    "playUrl": "https://komtopup.onrender.com/",
     "bkashNo": "01746508695",
-    "nagadNo": "01746508695",
-    "playUrl": "https://komtopup.onrender.com/"
+    "nagadNo": "01746508695"
   }
 }
