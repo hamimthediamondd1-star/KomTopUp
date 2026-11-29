@@ -1,36 +1,60 @@
 <!DOCTYPE html>
 <html lang="bn"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="robots" content="noindex,nofollow"><title>Payments — Admin</title>
+<meta name="robots" content="noindex,nofollow"><title>Orders & Payments — Admin</title>
 <style>
 *{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",sans-serif;background:#f5f8ff;color:#0f172a;padding:14px;max-width:640px;margin:auto}
 h1{font-size:20px;margin:6px 0 14px;display:flex;justify-content:space-between;align-items:center}h1 a{font-size:13px;font-weight:600;color:#2563eb;text-decoration:none}
 .card{background:#fff;border:1px solid #e1e8f5;border-radius:16px;padding:14px;margin-bottom:12px}
-.tabs{display:flex;gap:8px;margin-bottom:12px}.tabs button{flex:1;padding:11px;border-radius:12px;border:1px solid #e1e8f5;background:#fff;font-weight:700;font-size:14px;cursor:pointer}.tabs button.on{background:#2563eb;color:#fff;border-color:#2563eb}
+.tabs{display:flex;gap:6px;margin-bottom:10px}.tabs button{flex:1;padding:11px 4px;border-radius:12px;border:1px solid #e1e8f5;background:#fff;font-weight:700;font-size:13.5px;cursor:pointer;position:relative}.tabs button.on{background:#2563eb;color:#fff;border-color:#2563eb}
+.tabs b{position:absolute;top:-6px;right:-3px;background:#dc2626;color:#fff;border-radius:99px;font-size:11px;padding:1px 6px;display:none}
+.sub{display:flex;gap:8px;margin-bottom:10px}.sub button{padding:7px 14px;border-radius:99px;border:1px solid #e1e8f5;background:#fff;font-size:13px;font-weight:600;cursor:pointer}.sub button.on{background:#0f172a;color:#fff}
 .row{display:flex;justify-content:space-between;align-items:center;gap:10px}.amt{font-size:22px;font-weight:800;color:#2563eb}
 .m{display:inline-block;padding:2px 9px;border-radius:99px;font-size:12px;font-weight:700;color:#fff}.m.bkash{background:#e2136e}.m.nagad{background:#f59e0b}
 .k{color:#666b85;font-size:13px;line-height:1.8;margin-top:6px;word-break:break-all}.k b{color:#0f172a}
 .act{display:flex;gap:8px;margin-top:10px}.act button{flex:1;padding:12px;border:0;border-radius:12px;font-weight:800;font-size:15px;cursor:pointer;color:#fff}.ok{background:#16a34a}.no{background:#dc2626}
-.st{padding:3px 10px;border-radius:99px;font-size:12px;font-weight:700}.pending{background:#fef3c7;color:#b45309}.approved{background:#dcfce7;color:#15803d}.rejected{background:#fee2e2;color:#b91c1c}
+.st{padding:3px 10px;border-radius:99px;font-size:12px;font-weight:700}.pending{background:#fef3c7;color:#b45309}.approved,.completed{background:#dcfce7;color:#15803d}.rejected,.cancelled{background:#fee2e2;color:#b91c1c}
+.tag{display:inline-block;margin-top:6px;padding:3px 10px;border-radius:99px;font-size:12px;font-weight:700}.tag.y{background:#dcfce7;color:#15803d}.tag.n{background:#f1f5f9;color:#64748b}.tag.w{background:#fee2e2;color:#b91c1c}
 input{width:100%;padding:12px;border:1px solid #e1e8f5;border-radius:12px;font-size:16px;margin:6px 0}.sv{width:100%;padding:12px;border:0;border-radius:12px;background:#2563eb;color:#fff;font-weight:800;font-size:15px;cursor:pointer}
+.cp{border:1px solid #e1e8f5;background:#fff;border-radius:8px;padding:2px 8px;font-size:12px;cursor:pointer;margin-left:6px}
+code{background:#f1f5f9;padding:2px 6px;border-radius:6px;font-size:12.5px;word-break:break-all}
 #msg{padding:30px 10px;text-align:center;color:#666b85}#toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#0f172a;color:#fff;padding:11px 18px;border-radius:12px;font-size:14px;display:none;z-index:9}
+.help{font-size:13px;line-height:1.8;color:#475569}.help li{margin-bottom:4px}
 </style></head><body>
-<h1>Payments <a href="/admin">← Admin</a></h1>
+<h1>Admin <a href="/admin">← Site Admin</a></h1>
 <div id="gate" class="card" style="display:none">আগে <a href="/admin">/admin</a> এ লগইন করুন, তারপর এই পেজ আবার খুলুন।</div>
 <div id="app" style="display:none">
-  <div class="card">
-    <b>পেমেন্ট নম্বর (Add Money পেজে দেখাবে)</b>
-    <input id="bk" type="tel" placeholder="bKash নম্বর (ফাঁকা রাখলে বিকাশ বন্ধ)">
-    <input id="ng" type="tel" placeholder="Nagad নম্বর (ফাঁকা রাখলে নগদ বন্ধ)">
-    <button class="sv" id="sv" type="button">সেভ করুন</button>
+  <div class="tabs">
+    <button id="t-orders" class="on" type="button">অর্ডার<b id="c-orders"></b></button>
+    <button id="t-payments" type="button">পেমেন্ট<b id="c-payments"></b></button>
+    <button id="t-sms" type="button">SMS</button>
+    <button id="t-set" type="button">সেটিংস</button>
   </div>
-  <div class="tabs"><button id="tp" class="on" type="button">Pending</button><button id="ta" type="button">সব</button></div>
+  <div class="sub" id="sub"><button id="s-p" class="on" type="button">Pending</button><button id="s-a" type="button">সব</button></div>
   <div id="list"></div>
+  <div id="set" style="display:none">
+    <div class="card">
+      <b>পেমেন্ট নম্বর (Add Money পেজে দেখাবে)</b>
+      <input id="bk" type="tel" placeholder="bKash নম্বর (ফাঁকা রাখলে বিকাশ বন্ধ)">
+      <input id="ng" type="tel" placeholder="Nagad নম্বর (ফাঁকা রাখলে নগদ বন্ধ)">
+      <button class="sv" id="sv" type="button">সেভ করুন</button>
+    </div>
+    <div class="card help">
+      <b>অটো ভেরিফাই (SMS ফরওয়ার্ড)</b>
+      <div id="smsState" style="margin:6px 0"></div>
+      <ol>
+        <li>Render → Environment-এ <code>SMS_SECRET</code> নামে একটা গোপন পাসওয়ার্ড দিন (কমপক্ষে ১২ অক্ষর, ইংরেজি/সংখ্যা)।</li>
+        <li>যে ফোনে বিকাশ/নগদের টাকা পাওয়ার SMS আসে, সেখানে একটা SMS ফরওয়ার্ডার অ্যাপ বসান।</li>
+        <li>অ্যাপে এই লিংকে POST পাঠাতে বলুন:<br><code id="hook"></code></li>
+        <li>বডিতে SMS-এর লেখা পাঠান, যেমন: <code>{"from":"[sender]","text":"[message]"}</code> ([ ] এর ভেতরের শব্দ অ্যাপভেদে আলাদা)।</li>
+      </ol>
+    </div>
+  </div>
 </div>
 <div id="toast"></div>
 <script>
 (function(){
-var KEY='ffx_admin_token',mode='pending',timer;
+var KEY='ffx_admin_token',tab='orders',all=false;
 function tok(){try{var o=JSON.parse(localStorage.getItem(KEY)||'null');if(o&&o.e>Date.now())return o.t}catch(e){}return ''}
 function $(i){return document.getElementById(i)}
 function toast(m){var t=$('toast');t.textContent=m;t.style.display='block';clearTimeout(toast.t);toast.t=setTimeout(function(){t.style.display='none'},2600)}
@@ -38,37 +62,67 @@ function api(p,b){var o={method:b?'POST':'GET',headers:{'Authorization':'Bearer 
  return fetch(p,o).then(function(r){return r.json().catch(function(){return{}}).then(function(j){if(r.status===401){$('app').style.display='none';$('gate').style.display='block';throw new Error('লগইন করুন')}if(!r.ok)throw new Error(j.error||'সমস্যা');return j})})}
 function el(t,c,x){var e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e}
 function fmt(d){try{return new Date(d).toLocaleString('en-GB',{timeZone:'Asia/Dhaka',day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'})}catch(e){return''}}
-var TX={pending:'Pending',approved:'Approved',rejected:'Rejected'};
-function load(){
- api('/api/admin/payments?status='+mode).then(function(j){
-  var box=$('list');box.innerHTML='';
-  if(!j.payments.length){box.appendChild(el('div',null,mode==='pending'?'কোনো পেন্ডিং পেমেন্ট নেই ✓':'কোনো পেমেন্ট নেই')).id='msg';return}
-  j.payments.forEach(function(p){
-   var c=el('div','card'),r=el('div','row');
-   r.appendChild(el('span','amt','৳ '+p.amount));r.appendChild(el('span','m '+p.method,p.method==='bkash'?'bKash':'Nagad'));c.appendChild(r);
-   var k=el('div','k');
-   [['নাম',p.name||'-'],['Email',p.email||'-'],['TrxID',p.trxid],['Sender',p.sender||'-'],['সময়',fmt(p.created_at)]].forEach(function(a){var s=el('div');s.appendChild(document.createTextNode(a[0]+': '));s.appendChild(el('b',null,a[1]));k.appendChild(s)});
-   c.appendChild(k);
-   if(p.status==='pending'){
-    var a=el('div','act'),ok=el('button','ok','Approve'),no=el('button','no','Reject');
-    ok.onclick=function(){decide(p,'approve')};no.onclick=function(){decide(p,'reject')};a.appendChild(ok);a.appendChild(no);c.appendChild(a);
-   }else{var s=el('div');s.style.marginTop='8px';s.appendChild(el('span','st '+p.status,TX[p.status]));c.appendChild(s)}
-   box.appendChild(c);
-  });
- }).catch(function(e){toast(e.message)});
+function kv(box,rows){var k=el('div','k');rows.forEach(function(a){var s=el('div');s.appendChild(document.createTextNode(a[0]+': '));s.appendChild(el('b',null,a[1]));if(a[2]){var b=el('button','cp','কপি');b.onclick=function(){if(navigator.clipboard)navigator.clipboard.writeText(a[1]).then(function(){toast('কপি হয়েছে')})};s.appendChild(b)}k.appendChild(s)});box.appendChild(k)}
+function empty(box,t){var d=el('div',null,t);d.id='msg';box.appendChild(d)}
+function badge(id,n){var b=$(id);b.textContent=n;b.style.display=n?'block':'none'}
+
+function loadOrders(){return api('/api/admin/orders?status='+(all?'all':'pending')).then(function(j){
+ var box=$('list');box.innerHTML='';
+ if(!j.orders.length){empty(box,all?'কোনো অর্ডার নেই':'কোনো পেন্ডিং অর্ডার নেই ✓');return}
+ j.orders.forEach(function(o){
+  var c=el('div','card'),r=el('div','row');r.appendChild(el('span','amt','৳ '+o.price));r.appendChild(el('span','st '+o.status,o.status));c.appendChild(r);
+  kv(c,[['প্রোডাক্ট',o.title||'-'],['প্যাকেজ',o.label||'-'],['প্লেয়ার আইডি',o.uid,1],['ইউজার',(o.name||'-')+' ('+(o.email||'-')+')'],['সময়',fmt(o.at)]]);
+  if(o.status==='pending'){var a=el('div','act'),ok=el('button','ok','Complete'),no=el('button','no','Cancel + Refund');
+   ok.onclick=function(){if(confirm('টপ-আপ দেওয়া হয়ে গেছে? Complete করবেন?'))act('/api/admin/order',{id:o.id,action:'complete'},loadAll)};
+   no.onclick=function(){if(confirm('অর্ডার বাতিল করে ৳'+o.price+' ইউজারের ওয়ালেটে ফেরত দেবেন?'))act('/api/admin/order',{id:o.id,action:'cancel'},loadAll)};
+   a.appendChild(ok);a.appendChild(no);c.appendChild(a)}
+  box.appendChild(c)})})}
+
+function loadPayments(){return api('/api/admin/payments?status='+(all?'all':'pending')).then(function(j){
+ var box=$('list');box.innerHTML='';
+ if(!j.payments.length){empty(box,all?'কোনো পেমেন্ট নেই':'কোনো পেন্ডিং পেমেন্ট নেই ✓');return}
+ j.payments.forEach(function(p){
+  var c=el('div','card'),r=el('div','row');r.appendChild(el('span','amt','৳ '+p.amount));r.appendChild(el('span','m '+p.method,p.method==='bkash'?'bKash':'Nagad'));c.appendChild(r);
+  kv(c,[['নাম',p.name||'-'],['Email',p.email||'-'],['TrxID',p.trxid,1],['Sender',p.sender||'-'],['সময়',fmt(p.created_at)]]);
+  if(p.sms_amount!=null){var ok=p.sms_amount===p.amount;c.appendChild(el('span','tag '+(ok?'y':'w'),ok?'SMS মিলেছে ✓':'SMS-এ ৳'+p.sms_amount+' পাওয়া গেছে (পরিমাণ আলাদা)'))}
+  else if(p.status==='pending')c.appendChild(el('span','tag n','SMS এখনো আসেনি'));
+  if(p.status==='pending'){var a=el('div','act'),ok2=el('button','ok','Approve'),no=el('button','no','Reject');
+   ok2.onclick=function(){if(confirm('নিশ্চিত? '+p.method+' এ ৳'+p.amount+' (TrxID '+p.trxid+') আপনার অ্যাকাউন্টে এসেছে তো? Approve করলে ইউজারের ওয়ালেটে টাকা যোগ হবে।'))act('/api/admin/payment',{id:p.id,action:'approve'},loadAll)};
+   no.onclick=function(){if(confirm('এই পেমেন্ট Reject করবেন?'))act('/api/admin/payment',{id:p.id,action:'reject'},loadAll)};
+   a.appendChild(ok2);a.appendChild(no);c.appendChild(a)}
+  else{var s=el('div');s.style.marginTop='8px';s.appendChild(el('span','st '+p.status,p.status));c.appendChild(s)}
+  box.appendChild(c)})})}
+
+function loadSms(){return api('/api/admin/sms').then(function(j){
+ var box=$('list');box.innerHTML='';
+ if(!j.enabled){var w=el('div','card help','SMS_SECRET সেট করা নেই, তাই অটো ভেরিফাই বন্ধ। "সেটিংস" ট্যাবে নিয়ম দেখুন।');box.appendChild(w)}
+ if(!j.sms.length){empty(box,'এখনো কোনো SMS আসেনি');return}
+ j.sms.forEach(function(s){
+  var c=el('div','card'),r=el('div','row');r.appendChild(el('span','amt',s.amount!=null?'৳ '+s.amount:'?'));
+  r.appendChild(el('span','st '+(s.payment_id?'approved':(s.ok?'pending':'rejected')),s.payment_id?'ব্যবহৃত':(s.ok?'অপেক্ষায়':'বুঝতে পারিনি')));c.appendChild(r);
+  kv(c,[['TrxID',s.trxid||'-'],['মেথড',s.method||'-'],['সময়',fmt(s.created_at)]]);
+  var raw=el('div','k',s.raw||'');c.appendChild(raw);box.appendChild(c)})})}
+
+function act(p,b,cb){api(p,b).then(function(){toast('হয়েছে ✓');cb()}).catch(function(e){toast(e.message);cb()})}
+function loadAll(){
+ api('/api/admin/orders?status=pending').then(function(j){badge('c-orders',j.orders.length)}).catch(function(){});
+ api('/api/admin/payments?status=pending').then(function(j){badge('c-payments',j.payments.length)}).catch(function(){});
+ if(tab==='orders')return loadOrders().catch(function(e){toast(e.message)});
+ if(tab==='payments')return loadPayments().catch(function(e){toast(e.message)});
+ if(tab==='sms')return loadSms().catch(function(e){toast(e.message)});
 }
-function decide(p,action){
- var q=action==='approve'?'নিশ্চিত? '+p.method+' এ ৳'+p.amount+' (TrxID '+p.trxid+') আপনার অ্যাকাউন্টে এসেছে তো? Approve করলে ইউজারের ওয়ালেটে টাকা যোগ হবে।':'এই পেমেন্ট Reject করবেন?';
- if(!confirm(q))return;
- api('/api/admin/payment',{id:p.id,action:action}).then(function(){toast(action==='approve'?'Approved ✓':'Rejected');load()}).catch(function(e){toast(e.message);load()});
-}
-$('tp').onclick=function(){mode='pending';$('tp').className='on';$('ta').className='';load()};
-$('ta').onclick=function(){mode='all';$('ta').className='on';$('tp').className='';load()};
-$('sv').onclick=function(){api('/api/admin/texts',{texts:{bkashNo:$('bk').value.trim(),nagadNo:$('ng').value.trim()}}).then(function(){toast('সেভ হয়েছে ✓')}).catch(function(e){toast(e.message)})};
-if(!tok()){$('gate').style.display='block'}else{
- $('app').style.display='block';
+function setTab(t){tab=t;['orders','payments','sms','set'].forEach(function(x){$('t-'+x).className=x===t?'on':''});
+ $('sub').style.display=(t==='orders'||t==='payments')?'flex':'none';$('list').style.display=t==='set'?'none':'block';$('set').style.display=t==='set'?'block':'none';
+ if(t==='set')loadSet();else loadAll()}
+function loadSet(){
  api('/api/admin/config').then(function(c){c.texts.forEach(function(t){if(t.id==='bkashNo')$('bk').value=t.custom?t.value:'';if(t.id==='nagadNo')$('ng').value=t.custom?t.value:''})}).catch(function(){});
- load();timer=setInterval(function(){if(!document.hidden)load()},20000);
+ api('/api/admin/sms').then(function(j){$('smsState').textContent=j.enabled?'✓ SMS_SECRET সেট আছে (অটো ভেরিফাই চালু)':'✗ SMS_SECRET সেট নেই (অটো ভেরিফাই বন্ধ)'}).catch(function(){});
+ $('hook').textContent=location.origin+'/api/sms-hook?key=আপনার_SMS_SECRET';
 }
+['orders','payments','sms','set'].forEach(function(x){$('t-'+x).onclick=function(){setTab(x)}});
+$('s-p').onclick=function(){all=false;$('s-p').className='on';$('s-a').className='';loadAll()};
+$('s-a').onclick=function(){all=true;$('s-a').className='on';$('s-p').className='';loadAll()};
+$('sv').onclick=function(){api('/api/admin/texts',{texts:{bkashNo:$('bk').value.trim(),nagadNo:$('ng').value.trim()}}).then(function(){toast('সেভ হয়েছে ✓')}).catch(function(e){toast(e.message)})};
+if(!tok()){$('gate').style.display='block'}else{$('app').style.display='block';loadAll();setInterval(function(){if(!document.hidden&&tab!=='set')loadAll()},20000)}
 })();
 </script></body></html>

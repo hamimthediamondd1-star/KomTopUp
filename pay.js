@@ -2,7 +2,7 @@
 (function () {
   'use strict';
   var ME = window.__ME || {};
-  var info = null, busy = false;
+  var info = null, busy = false, balance = 0;
 
   function $(id) { return document.getElementById(id); }
   function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
@@ -119,18 +119,18 @@
       if (t.length < 6) { toast('সঠিক ট্রানজেকশন আইডি লিখুন'); trx.focus(); return; }
       busy = true; go.disabled = true; go.textContent = 'অপেক্ষা করুন...';
       api('/api/pay/submit', { amount: amount, method: m.id, trxid: t, sender: snd.value.trim() })
-        .then(function () { busy = false; stepDone(); loadWallet(); })
+        .then(function (j) { busy = false; stepDone(j && j.auto); loadWallet(); })
         .catch(function (e) { busy = false; go.disabled = false; go.textContent = 'ভেরিফাই'; toast(e.message); });
     };
     var back = el('button', 'py-bk2', '← মেথড বদলান'); back.type = 'button'; back.onclick = function () { stepMethod(amount); };
     sh.appendChild(trx); sh.appendChild(snd); sh.appendChild(go); sh.appendChild(back);
   }
 
-  function stepDone() {
+  function stepDone(auto) {
     sh.innerHTML = '';
     var d = el('div', 'py-ok'); d.appendChild(el('i', null, '✓'));
-    d.appendChild(el('b', null, 'পেমেন্ট জমা হয়েছে'));
-    d.appendChild(el('p', null, 'আপনার পেমেন্ট যাচাই করা হচ্ছে। যাচাই শেষ হলেই টাকা ওয়ালেটে যোগ হয়ে যাবে।'));
+    d.appendChild(el('b', null, auto ? 'টাকা যোগ হয়েছে' : 'পেমেন্ট জমা হয়েছে'));
+    d.appendChild(el('p', null, auto ? 'আপনার পেমেন্ট যাচাই হয়ে গেছে, টাকা ওয়ালেটে যোগ হয়েছে।' : 'আপনার পেমেন্ট যাচাই করা হচ্ছে। মিলে গেলেই টাকা নিজে থেকে ওয়ালেটে যোগ হয়ে যাবে। না হলে কিছুক্ষণ অপেক্ষা করুন।'));
     var ok = el('button', 'py-go', 'ঠিক আছে'); ok.type = 'button'; ok.onclick = close;
     d.appendChild(ok); sh.appendChild(d);
   }
@@ -167,16 +167,105 @@
     });
   }
   function loadWallet() {
-    if (!ME.loggedIn) return;
-    api('/api/wallet').then(function (w) {
+    if (!ME.loggedIn) return Promise.resolve();
+    return api('/api/wallet').then(function (w) {
       if (typeof window.setProfile === 'function') {
-        window.setProfile({ loggedIn: true, name: ME.name, email: ME.email, avatar: ME.picture, balance: w.balance, orders: 0, codes: 0 });
+        window.setProfile({ loggedIn: true, name: ME.name, email: ME.email, avatar: ME.picture, balance: w.balance, orders: w.orders || 0, codes: 0 });
       }
-      renderHist(w.payments);
+      balance = w.balance;
+      renderHist(w.payments.slice(0, 5));
+      if (typeof window.renderTransactions === 'function') {
+        window.renderTransactions(w.payments.map(function (p) {
+          return { number: p.trxid, amount: p.amount, status: p.status === 'approved' ? 'Completed' : (p.status === 'rejected' ? 'Rejected' : 'Pending') };
+        }));
+      }
     }).catch(function () {});
   }
   window.onRefreshBalance = loadWallet;
   loadWallet();
   window.addEventListener('hashchange', function () { if (location.hash === '#add-money') loadWallet(); });
   setInterval(function () { if (!document.hidden && location.hash === '#add-money') loadWallet(); }, 30000);
+
+  // ---------- অর্ডার (Wallet Pay) ----------
+  var VIEWS = [
+    { key: 'ff', view: 'ffView', buy: 'buyBtn', inp: 'uid', grid: 'pkGrid' },
+    { key: 'uid', view: 'uidView', buy: 'uidBuy', inp: 'uidInp', grid: 'uidPkGrid' },
+    { key: 'wm', view: 'wmView', buy: 'wmBuy', inp: 'wmInp', grid: 'wmPkGrid' },
+    { key: 'wl', view: 'wlView', buy: 'wlBuy', inp: 'wlInp', grid: 'wlPkGrid' },
+    { key: 'lu', view: 'luView', buy: 'luBuy', inp: 'luInp', grid: 'luPkGrid' },
+    { key: 'in', view: 'inView', buy: 'inBuy', inp: 'inInp', grid: 'inPkGrid' }
+  ];
+  function row(k, v) { var r = el('div', 'py-amt'); r.appendChild(el('span', null, k)); r.appendChild(el('b', null, v)); return r; }
+
+  function confirmOrder(v, pk, uid) {
+    var price = +pk.getAttribute('data-price');
+    sh.innerHTML = ''; sh.appendChild(head('অর্ডার নিশ্চিত করুন')); show();
+    var label = (pk.querySelector('span') || pk).textContent.trim();
+    sh.appendChild(row('প্যাকেজ', label));
+    sh.appendChild(row('প্লেয়ার আইডি', uid));
+    sh.appendChild(amtBox(price));
+    sh.appendChild(row('ওয়ালেট ব্যালেন্স', '৳ ' + balance));
+    if (balance < price) {
+      sh.appendChild(el('p', null, 'ওয়ালেটে ৳' + (price - balance) + ' কম আছে। আগে Add Money করুন।'));
+      var am = el('button', 'py-go', 'Add Money'); am.type = 'button';
+      am.onclick = function () { close(); location.hash = 'add-money'; };
+      sh.appendChild(am); return;
+    }
+    var go = el('button', 'py-go', 'অর্ডার করুন (৳' + price + ')'); go.type = 'button';
+    go.onclick = function () {
+      if (busy) return; busy = true; go.disabled = true; go.textContent = 'অপেক্ষা করুন...';
+      api('/api/order', { product: v.key, name: pk.getAttribute('data-name'), price: price, uid: uid })
+        .then(function () {
+          busy = false; loadWallet();
+          sh.innerHTML = '';
+          var d = el('div', 'py-ok'); d.appendChild(el('i', null, '✓'));
+          d.appendChild(el('b', null, 'অর্ডার জমা হয়েছে'));
+          d.appendChild(el('p', null, 'আপনার অর্ডার এখন পেন্ডিং আছে। টপ-আপ হয়ে গেলে My Orders-এ কমপ্লিট দেখাবে।'));
+          var ok = el('button', 'py-go', 'My Orders দেখুন'); ok.type = 'button';
+          ok.onclick = function () { close(); location.hash = 'my-orders'; };
+          d.appendChild(ok); sh.appendChild(d);
+        })
+        .catch(function (e) { busy = false; go.disabled = false; go.textContent = 'অর্ডার করুন (৳' + price + ')'; toast(e.message); loadWallet(); });
+    };
+    sh.appendChild(go);
+  }
+
+  // আগের "শীঘ্রই আসছে" হ্যান্ডলারের আগেই ক্লিক ধরা হয়
+  document.addEventListener('click', function (e) {
+    if (!ME.loggedIn || !e.target.closest) return;
+    for (var i = 0; i < VIEWS.length; i++) {
+      var v = VIEWS[i];
+      if (!e.target.closest('#' + v.buy)) continue;
+      e.preventDefault(); e.stopImmediatePropagation();
+      var root = $(v.view);
+      var pk = root.querySelector('#' + v.grid + ' .pk.on');
+      var inp = $(v.inp), uid = inp ? inp.value.trim() : '';
+      var po = root.querySelector('.po.on');
+      if (!pk) { toast('আগে একটি রিচার্জ প্যাকেজ সিলেক্ট করুন'); return; }
+      if (uid.length < 6) { toast('সঠিক প্লেয়ার আইডি দিন'); if (inp) inp.focus(); return; }
+      if (po && po.getAttribute('data-pay') !== 'Wallet Pay') { toast('Instant Pay এখনো চালু হয়নি, Wallet Pay সিলেক্ট করুন'); return; }
+      sh.innerHTML = ''; sh.appendChild(head('অপেক্ষা করুন...')); show();
+      loadWallet().then(function () { confirmOrder(v, pk, uid); });
+      return;
+    }
+  }, true);
+
+  // My Orders পেজ
+  var OST = { pending: 'Pending', completed: 'Completed', cancelled: 'Cancelled' };
+  function fdate(d) {
+    try {
+      return new Date(d).toLocaleString('en-GB', { timeZone: 'Asia/Dhaka', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: true }).replace(',', '').replace(/\b(am|pm)\b/i, function (m) { return m.toUpperCase(); });
+    } catch (e) { return ''; }
+  }
+  function loadOrders() {
+    if (!ME.loggedIn || typeof window.renderOrders !== 'function') return;
+    api('/api/orders').then(function (j) {
+      window.renderOrders(j.orders.map(function (o) {
+        return { id: o.id, status: OST[o.status] || o.status, date: fdate(o.at), updated: fdate(o.done || o.at), package: o.label || o.title, price: o.price, playerId: o.uid };
+      }));
+    }).catch(function () {});
+  }
+  window.addEventListener('hashchange', function () { if (location.hash === '#my-orders') loadOrders(); });
+  if (location.hash === '#my-orders') loadOrders();
+  setInterval(function () { if (!document.hidden && location.hash === '#my-orders') loadOrders(); }, 30000);
 })();

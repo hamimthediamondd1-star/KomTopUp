@@ -809,7 +809,8 @@ async function handlePlayer(req, res) {
 async function handleApi(req, res, pathname) {
   try {
     if (req.method === 'GET' && pathname === '/api/player') return await handlePlayer(req, res);
-    if (pathname === '/api/wallet' || pathname === '/api/pay/info' || pathname === '/api/pay/submit') return await handlePay(req, res, pathname);
+    if (pathname === '/api/sms-hook') return await handleSms(req, res);
+    if (['/api/wallet', '/api/pay/info', '/api/pay/submit', '/api/order', '/api/orders'].indexOf(pathname) !== -1) return await handlePay(req, res, pathname);
     if (req.method === 'POST' && pathname === '/api/logout') {
       addCookie(req, res, USER_COOKIE, '', 0);
       return sendJson(res, 200, { ok: true });
@@ -839,7 +840,7 @@ async function handleApi(req, res, pathname) {
       return sendJson(res, 200, { ok: true });
     }
 
-    if (pathname === '/api/admin/payments' || pathname === '/api/admin/payment') return await handleAdminPay(req, res, pathname);
+    if (['/api/admin/payments', '/api/admin/payment', '/api/admin/orders', '/api/admin/order', '/api/admin/sms'].indexOf(pathname) !== -1) return await handleAdminPay(req, res, pathname);
 
     if (req.method === 'GET' && pathname === '/api/admin/config') {
       return sendJson(res, 200, currentView());
@@ -993,12 +994,14 @@ async function handleApi(req, res, pathname) {
 }
 
 // =======================================================
-// WALLET + ADD MONEY (বিকাশ / নগদ, ম্যানুয়াল ভেরিফাই)
-// Render Environment: DATABASE_URL (Postgres)। নম্বর বসাবেন /admin/payments পেজ থেকে।
+// WALLET + ADD MONEY (বিকাশ / নগদ) + অর্ডার
+// Render Environment: DATABASE_URL (Postgres), SMS_SECRET (অটো ভেরিফাইয়ের জন্য, কমপক্ষে ১২ অক্ষর)
+// নম্বর বসাবেন /admin/payments পেজ থেকে।
 // =======================================================
 const PAY_MIN = 10;
 const PAY_MAX = 50000;
 const DB_URL = (process.env.DATABASE_URL || '').trim();
+const SMS_SECRET = String(process.env.SMS_SECRET || '').trim();
 let pool = null;
 if (DB_URL) {
   try {
@@ -1015,6 +1018,7 @@ if (DB_URL) {
 } else {
   console.log('⚠️  DATABASE_URL সেট নেই — ওয়ালেট/Add Money বন্ধ থাকবে');
 }
+if (pool && SMS_SECRET.length < 12) console.log('⚠️  SMS_SECRET (১২+ অক্ষর) সেট নেই — অটো ভেরিফাই বন্ধ, শুধু ম্যানুয়াল Approve চলবে');
 
 let dbInit = null;
 function dbReady() {
@@ -1029,7 +1033,17 @@ function dbReady() {
       " status TEXT NOT NULL DEFAULT 'pending'," +
       " created_at TIMESTAMPTZ NOT NULL DEFAULT now(), decided_at TIMESTAMPTZ);" +
       "CREATE UNIQUE INDEX IF NOT EXISTS payments_trx_uq ON payments (upper(trxid)) WHERE status <> 'rejected';" +
-      "CREATE INDEX IF NOT EXISTS payments_user_idx ON payments (user_sub, id DESC);"
+      "CREATE INDEX IF NOT EXISTS payments_user_idx ON payments (user_sub, id DESC);" +
+      "CREATE TABLE IF NOT EXISTS sms_in (" +
+      " id BIGSERIAL PRIMARY KEY, method TEXT, amount NUMERIC(12,2), trxid TEXT, sender TEXT, raw TEXT," +
+      " ok BOOLEAN NOT NULL DEFAULT false, payment_id BIGINT, created_at TIMESTAMPTZ NOT NULL DEFAULT now());" +
+      "CREATE UNIQUE INDEX IF NOT EXISTS sms_trx_uq ON sms_in (upper(trxid));" +
+      "CREATE TABLE IF NOT EXISTS orders (" +
+      " id BIGSERIAL PRIMARY KEY, user_sub TEXT NOT NULL, email TEXT, name TEXT," +
+      " product TEXT NOT NULL, product_title TEXT, pkg_name TEXT NOT NULL, pkg_label TEXT, price NUMERIC(12,2) NOT NULL," +
+      " player_uid TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'pending'," +
+      " created_at TIMESTAMPTZ NOT NULL DEFAULT now(), done_at TIMESTAMPTZ);" +
+      "CREATE INDEX IF NOT EXISTS orders_user_idx ON orders (user_sub, id DESC);"
     ).catch(function (e) { dbInit = null; throw e; });
   }
   return dbInit;
@@ -1050,6 +1064,109 @@ function sameOrigin(req) {
   try { return new URL(o).host === req.headers.host; } catch (e) { return false; }
 }
 
+// ---------- SMS পার্সিং ও অটো ম্যাচ ----------
+function parseMoneySms(text, from) {
+  const t = String(text || '');
+  const f = String(from || '');
+  const out = { method: null, amount: null, trxid: null, sender: null, received: false };
+  if (/bkash/i.test(f) || /bkash/i.test(t)) out.method = 'bkash';
+  else if (/nagad/i.test(f) || /nagad/i.test(t)) out.method = 'nagad';
+  out.received = /(received|cash\s*in|money\s*received)/i.test(t) && !/(you\s+have\s+(sent|paid)|cash\s*out|payment\s+to|bill\s+pay|recharge)/i.test(t);
+  let m = t.match(/(?:Tk|BDT|৳)\.?\s*([0-9][0-9,]*(?:\.[0-9]+)?)/i);
+  if (m) out.amount = Number(m[1].replace(/,/g, ''));
+  m = t.match(/(?:Trx\s*ID|Txn\s*ID|Transaction\s*ID|TrxID|TxnID)\s*[:\-]?\s*([A-Za-z0-9]{6,20})/i);
+  if (m) out.trxid = m[1].toUpperCase();
+  m = t.match(/(?:from|sender)\s*[:\-]?\s*(01\d{9})/i);
+  if (m) out.sender = m[1];
+  if (!Number.isFinite(out.amount) || out.amount <= 0) out.amount = null;
+  return out;
+}
+
+async function creditWallet(c, p) {
+  await c.query(
+    'INSERT INTO wallets (user_sub, email, name, balance) VALUES ($1,$2,$3,$4) ' +
+    'ON CONFLICT (user_sub) DO UPDATE SET balance = wallets.balance + EXCLUDED.balance, updated_at = now()',
+    [p.user_sub, p.email, p.name, p.amount]);
+}
+
+// SMS ও ইউজারের জমা দেওয়া পেমেন্ট মিললে (পরিমাণ ও মেথড একই) নিজে থেকেই Approve
+async function autoApprove(trxid) {
+  if (!pool || !trxid) return false;
+  const c = await pool.connect();
+  try {
+    await c.query('BEGIN');
+    const s = await c.query('SELECT id, method, amount FROM sms_in WHERE upper(trxid)=upper($1) AND ok=true AND payment_id IS NULL FOR UPDATE', [trxid]);
+    if (!s.rowCount) { await c.query('ROLLBACK'); return false; }
+    const p = await c.query("SELECT id, user_sub, email, name, amount, method FROM payments WHERE upper(trxid)=upper($1) AND status='pending' FOR UPDATE", [trxid]);
+    if (!p.rowCount) { await c.query('ROLLBACK'); return false; }
+    const sm = s.rows[0], pm = p.rows[0];
+    if (Number(sm.amount) !== Number(pm.amount) || (sm.method && sm.method !== pm.method)) { await c.query('ROLLBACK'); return false; }
+    await c.query("UPDATE payments SET status='approved', decided_at=now() WHERE id=$1", [pm.id]);
+    await creditWallet(c, pm);
+    await c.query('UPDATE sms_in SET payment_id=$1 WHERE id=$2', [pm.id, sm.id]);
+    await c.query('COMMIT');
+    return true;
+  } catch (e) {
+    try { await c.query('ROLLBACK'); } catch (_) {}
+    console.log('autoApprove error:', e && e.message);
+    return false;
+  } finally { c.release(); }
+}
+
+async function handleSms(req, res) {
+  if (req.method !== 'POST') return sendJson(res, 405, { error: 'POST only' });
+  if (!pool || SMS_SECRET.length < 12) return sendJson(res, 503, { error: 'not configured' });
+  const url = new URL(req.url, 'http://x');
+  const key = url.searchParams.get('key') || req.headers['x-sms-secret'] || '';
+  if (!safeEq(key, SMS_SECRET)) {
+    await new Promise(function (r) { setTimeout(r, 400); });
+    return sendJson(res, 401, { error: 'unauthorized' });
+  }
+  let text = '', from = '';
+  try {
+    const raw = await readBody(req, 16 * 1024);
+    let o = null;
+    try { o = JSON.parse(raw); } catch (e) {}
+    if (!o && /=/.test(raw) && !/\s/.test(raw.slice(0, 20))) { try { o = Object.fromEntries(new URLSearchParams(raw)); } catch (e) {} }
+    if (o && typeof o === 'object') {
+      const pick = function (keys) { for (const k of keys) { if (typeof o[k] === 'string' && o[k]) return o[k]; } return ''; };
+      text = pick(['text', 'message', 'body', 'sms', 'content', 'msg']) || JSON.stringify(o);
+      from = pick(['from', 'sender', 'address', 'number', 'phone', 'title']);
+    } else text = raw;
+  } catch (e) { return sendJson(res, 400, { error: 'bad body' }); }
+  try {
+    await dbReady();
+    const p = parseMoneySms(text, from);
+    const ok = !!(p.received && p.amount && p.trxid);
+    const ins = await pool.query(
+      'INSERT INTO sms_in (method, amount, trxid, sender, raw, ok) VALUES ($1,$2,$3,$4,$5,$6) ON CONFLICT DO NOTHING RETURNING id',
+      [p.method, p.amount, p.trxid, p.sender, String(from + ' | ' + text).slice(0, 600), ok]);
+    let matched = false;
+    if (ins.rowCount && ok) matched = await autoApprove(p.trxid);
+    return sendJson(res, 200, { ok: true, parsed: ok, matched: matched });
+  } catch (e) {
+    console.log('sms error:', e && e.message);
+    return sendJson(res, 500, { error: 'server error' });
+  }
+}
+
+// ---------- প্রোডাক্ট প্যাকেজ (দাম সবসময় সার্ভার থেকেই) ----------
+function productPackages(key) {
+  const c = (config.prod || {})[key];
+  if (c && c.packages) return c.packages;
+  const d = getDefaults()[key];
+  return (d && d.packages) || [];
+}
+function productTitle(key) {
+  const c = (config.prod || {})[key];
+  const d = getDefaults()[key] || {};
+  return (c && c.name) || d.name || key;
+}
+const ORDERABLE = PRODUCTS.filter(function (p) { return !!p.grid; }).map(function (p) { return p.key; });
+const fmtOrder = function (r) {
+  return { id: Number(r.id), status: r.status, at: r.created_at, done: r.done_at, title: r.product_title, label: r.pkg_label, price: Number(r.price), uid: r.player_uid };
+};
+
 async function handlePay(req, res, pathname) {
   const u = getUser(req);
   if (!u) return sendJson(res, 401, { error: 'আগে লগইন করুন' });
@@ -1066,11 +1183,18 @@ async function handlePay(req, res, pathname) {
 
     if (req.method === 'GET' && pathname === '/api/wallet') {
       const w = await pool.query('SELECT balance FROM wallets WHERE user_sub=$1', [u.sub]);
-      const p = await pool.query('SELECT id, amount, method, trxid, status, created_at FROM payments WHERE user_sub=$1 ORDER BY id DESC LIMIT 8', [u.sub]);
+      const p = await pool.query('SELECT id, amount, method, trxid, status, created_at FROM payments WHERE user_sub=$1 ORDER BY id DESC LIMIT 30', [u.sub]);
+      const o = await pool.query('SELECT count(*)::int AS n FROM orders WHERE user_sub=$1', [u.sub]);
       return sendJson(res, 200, {
         balance: w.rows[0] ? Number(w.rows[0].balance) : 0,
+        orders: o.rows[0].n,
         payments: p.rows.map(function (r) { return { id: Number(r.id), amount: Number(r.amount), method: r.method, trxid: r.trxid, status: r.status, at: r.created_at }; })
       });
+    }
+
+    if (req.method === 'GET' && pathname === '/api/orders') {
+      const o = await pool.query('SELECT id, product_title, pkg_label, price, player_uid, status, created_at, done_at FROM orders WHERE user_sub=$1 ORDER BY id DESC LIMIT 50', [u.sub]);
+      return sendJson(res, 200, { orders: o.rows.map(fmtOrder) });
     }
 
     if (req.method === 'POST' && pathname === '/api/pay/submit') {
@@ -1089,15 +1213,48 @@ async function handlePay(req, res, pathname) {
       if (!sender) sender = null;
       const pend = await pool.query("SELECT count(*)::int AS n FROM payments WHERE user_sub=$1 AND status='pending'", [u.sub]);
       if (pend.rows[0].n >= 5) return sendJson(res, 429, { error: 'আগের পেমেন্টগুলো যাচাই হওয়া পর্যন্ত অপেক্ষা করুন' });
+      let id;
       try {
         const r = await pool.query(
           'INSERT INTO payments (user_sub, email, name, amount, method, sender, trxid) VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING id',
           [u.sub, u.email, u.name, amount, method, sender, trxid]);
-        return sendJson(res, 200, { ok: true, id: Number(r.rows[0].id) });
+        id = Number(r.rows[0].id);
       } catch (e) {
         if (e && e.code === '23505') return sendJson(res, 400, { error: 'এই ট্রানজেকশন আইডি আগে জমা দেওয়া হয়েছে' });
         throw e;
       }
+      const auto = await autoApprove(trxid);
+      return sendJson(res, 200, { ok: true, id: id, auto: auto });
+    }
+
+    if (req.method === 'POST' && pathname === '/api/order') {
+      if (!sameOrigin(req)) return sendJson(res, 403, { error: 'অনুরোধ গ্রহণ করা হয়নি' });
+      const b = await readJson(req, 4096);
+      const key = String(b.product || '');
+      if (ORDERABLE.indexOf(key) === -1) return sendJson(res, 400, { error: 'প্রোডাক্ট পাওয়া যায়নি' });
+      const uid = String(b.uid || '').trim();
+      if (!/^\d{6,15}$/.test(uid)) return sendJson(res, 400, { error: 'সঠিক প্লেয়ার আইডি দিন' });
+      const name = String(b.name || ''), want = Number(b.price);
+      const pkg = productPackages(key).filter(function (p) { return p.name === name && Number(p.price) === want; })[0];
+      if (!pkg) return sendJson(res, 400, { error: 'প্যাকেজটি আর পাওয়া যাচ্ছে না, পেজ রিফ্রেশ করুন' });
+      const price = Number(pkg.price);
+      if (!(price > 0)) return sendJson(res, 400, { error: 'প্যাকেজের দাম ঠিক নেই' });
+      const pend = await pool.query("SELECT count(*)::int AS n FROM orders WHERE user_sub=$1 AND status='pending'", [u.sub]);
+      if (pend.rows[0].n >= 20) return sendJson(res, 429, { error: 'আগের অর্ডারগুলো কমপ্লিট হওয়া পর্যন্ত অপেক্ষা করুন' });
+      const c = await pool.connect();
+      try {
+        await c.query('BEGIN');
+        const w = await c.query('UPDATE wallets SET balance = balance - $2, updated_at = now() WHERE user_sub=$1 AND balance >= $2 RETURNING balance', [u.sub, price]);
+        if (!w.rowCount) { await c.query('ROLLBACK'); return sendJson(res, 400, { error: 'ওয়ালেটে পর্যাপ্ত ব্যালেন্স নেই। আগে Add Money করুন।', short: true }); }
+        const o = await c.query(
+          'INSERT INTO orders (user_sub, email, name, product, product_title, pkg_name, pkg_label, price, player_uid) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING id',
+          [u.sub, u.email, u.name, key, productTitle(key), pkg.name, pkg.label, price, uid]);
+        await c.query('COMMIT');
+        return sendJson(res, 200, { ok: true, id: Number(o.rows[0].id), balance: Number(w.rows[0].balance) });
+      } catch (e) {
+        try { await c.query('ROLLBACK'); } catch (_) {}
+        throw e;
+      } finally { c.release(); }
     }
     return sendJson(res, 404, { error: 'Not found' });
   } catch (e) {
@@ -1107,18 +1264,33 @@ async function handlePay(req, res, pathname) {
   }
 }
 
-// অ্যাডমিন: পেন্ডিং পেমেন্ট দেখা, অ্যাপ্রুভ / রিজেক্ট (এখানে আসার আগেই isAuthed চেক হয়েছে)
+// অ্যাডমিন (এখানে আসার আগেই isAuthed চেক হয়েছে)
 async function handleAdminPay(req, res, pathname) {
   if (!pool) return sendJson(res, 503, { error: 'DATABASE_URL সেট নেই' });
   try {
     await dbReady();
+    const all = new URL(req.url, 'http://x').searchParams.get('status') === 'all';
+
     if (req.method === 'GET' && pathname === '/api/admin/payments') {
-      const all = new URL(req.url, 'http://x').searchParams.get('status') === 'all';
       const r = await pool.query(
-        'SELECT id, name, email, amount, method, sender, trxid, status, created_at, decided_at FROM payments ' +
-        (all ? '' : "WHERE status='pending' ") + 'ORDER BY id DESC LIMIT 100');
-      return sendJson(res, 200, { payments: r.rows.map(function (x) { x.id = Number(x.id); x.amount = Number(x.amount); return x; }) });
+        'SELECT p.id, p.name, p.email, p.amount, p.method, p.sender, p.trxid, p.status, p.created_at, p.decided_at, ' +
+        '(SELECT s.amount FROM sms_in s WHERE upper(s.trxid)=upper(p.trxid) AND s.ok LIMIT 1) AS sms_amount ' +
+        'FROM payments p ' + (all ? '' : "WHERE p.status='pending' ") + 'ORDER BY p.id DESC LIMIT 100');
+      return sendJson(res, 200, { payments: r.rows.map(function (x) { x.id = Number(x.id); x.amount = Number(x.amount); x.sms_amount = x.sms_amount == null ? null : Number(x.sms_amount); return x; }) });
     }
+
+    if (req.method === 'GET' && pathname === '/api/admin/orders') {
+      const r = await pool.query(
+        'SELECT id, name, email, product_title, pkg_label, price, player_uid, status, created_at, done_at FROM orders ' +
+        (all ? '' : "WHERE status='pending' ") + 'ORDER BY id DESC LIMIT 100');
+      return sendJson(res, 200, { orders: r.rows.map(function (x) { return Object.assign(fmtOrder(x), { name: x.name, email: x.email }); }) });
+    }
+
+    if (req.method === 'GET' && pathname === '/api/admin/sms') {
+      const r = await pool.query('SELECT id, method, amount, trxid, sender, raw, ok, payment_id, created_at FROM sms_in ORDER BY id DESC LIMIT 40');
+      return sendJson(res, 200, { sms: r.rows.map(function (x) { x.amount = x.amount == null ? null : Number(x.amount); return x; }), enabled: SMS_SECRET.length >= 12 });
+    }
+
     if (req.method === 'POST' && pathname === '/api/admin/payment') {
       const b = await readJson(req, 2048);
       const id = Number(b.id);
@@ -1134,11 +1306,34 @@ async function handleAdminPay(req, res, pathname) {
           await c.query('BEGIN');
           const r = await c.query("UPDATE payments SET status='approved', decided_at=now() WHERE id=$1 AND status='pending' RETURNING user_sub, email, name, amount", [id]);
           if (!r.rowCount) { await c.query('ROLLBACK'); return sendJson(res, 400, { error: 'এটা আগেই প্রসেস হয়ে গেছে' }); }
-          const p = r.rows[0];
-          await c.query(
-            'INSERT INTO wallets (user_sub, email, name, balance) VALUES ($1,$2,$3,$4) ' +
-            'ON CONFLICT (user_sub) DO UPDATE SET balance = wallets.balance + EXCLUDED.balance, updated_at = now()',
-            [p.user_sub, p.email, p.name, p.amount]);
+          await creditWallet(c, r.rows[0]);
+          await c.query('COMMIT');
+          return sendJson(res, 200, { ok: true });
+        } catch (e) {
+          try { await c.query('ROLLBACK'); } catch (_) {}
+          throw e;
+        } finally { c.release(); }
+      }
+      return sendJson(res, 400, { error: 'ভুল কাজ' });
+    }
+
+    if (req.method === 'POST' && pathname === '/api/admin/order') {
+      const b = await readJson(req, 2048);
+      const id = Number(b.id);
+      if (!Number.isInteger(id) || id < 1) return sendJson(res, 400, { error: 'ভুল আইডি' });
+      if (b.action === 'complete') {
+        const r = await pool.query("UPDATE orders SET status='completed', done_at=now() WHERE id=$1 AND status='pending'", [id]);
+        if (!r.rowCount) return sendJson(res, 400, { error: 'এটা আগেই প্রসেস হয়ে গেছে' });
+        return sendJson(res, 200, { ok: true });
+      }
+      if (b.action === 'cancel') {
+        const c = await pool.connect();
+        try {
+          await c.query('BEGIN');
+          const r = await c.query("UPDATE orders SET status='cancelled', done_at=now() WHERE id=$1 AND status='pending' RETURNING user_sub, email, name, price", [id]);
+          if (!r.rowCount) { await c.query('ROLLBACK'); return sendJson(res, 400, { error: 'এটা আগেই প্রসেস হয়ে গেছে' }); }
+          const o = r.rows[0];
+          await creditWallet(c, { user_sub: o.user_sub, email: o.email, name: o.name, amount: o.price });
           await c.query('COMMIT');
           return sendJson(res, 200, { ok: true });
         } catch (e) {
