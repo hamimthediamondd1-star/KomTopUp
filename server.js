@@ -653,6 +653,127 @@ function removeUpload(name) {
   if (name && SAFE_FILE.test(name)) fs.unlink(path.join(UPLOAD_DIR, name), function () {});
 }
 
+
+// =======================================================
+// GOOGLE LOGIN (ডাটাবেস ছাড়া, সাইন করা কুকি দিয়ে)
+// Render Environment: GOOGLE-ID (বা GOOGLE_ID), GOOGLE-SECRET (বা GOOGLE_SECRET), SESSION_SECRET (কমপক্ষে ১৬ অক্ষর)
+// =======================================================
+const G_ID = (process.env['GOOGLE-ID'] || process.env.GOOGLE_ID || '').trim();
+const G_SECRET = (process.env['GOOGLE-SECRET'] || process.env.GOOGLE_SECRET || '').trim();
+const SESSION_SECRET = String(process.env.SESSION_SECRET || process.env['SESSION-SECRET'] || '').trim();
+const GOOGLE_READY = !!(G_ID && G_SECRET && SESSION_SECRET.length >= 16);
+const G_AUTH_URL = process.env.GOOGLE_AUTH_URL || 'https://accounts.google.com/o/oauth2/v2/auth';
+const G_TOKEN_URL = process.env.GOOGLE_TOKEN_URL || 'https://oauth2.googleapis.com/token';
+const USER_KEY = crypto.createHash('sha256').update('ffx-user:' + SESSION_SECRET).digest();
+const USER_COOKIE = 'ffx_u';
+const STATE_COOKIE = 'ffx_g';
+const USER_SESSION_S = 30 * 24 * 60 * 60;
+
+function b64u(buf) { return Buffer.from(buf).toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); }
+function fromB64u(s) { return Buffer.from(String(s).replace(/-/g, '+').replace(/_/g, '/'), 'base64'); }
+function userSig(payload) { return crypto.createHmac('sha256', USER_KEY).update(payload).digest('hex'); }
+
+function parseCookies(req) {
+  const o = {};
+  String(req.headers.cookie || '').split(';').forEach(function (p) {
+    const i = p.indexOf('=');
+    if (i < 0) return;
+    const k = p.slice(0, i).trim();
+    if (!k) return;
+    try { o[k] = decodeURIComponent(p.slice(i + 1).trim()); } catch (e) {}
+  });
+  return o;
+}
+function isHttps(req) { return req.headers['x-forwarded-proto'] === 'https' || !!req.socket.encrypted; }
+function addCookie(req, res, name, val, maxAge) {
+  const parts = [name + '=' + encodeURIComponent(val), 'Path=/', 'HttpOnly', 'SameSite=Lax', 'Max-Age=' + maxAge];
+  if (isHttps(req)) parts.push('Secure');
+  const prev = res.getHeader('Set-Cookie');
+  res.setHeader('Set-Cookie', (prev ? [].concat(prev) : []).concat(parts.join('; ')));
+}
+
+function makeUserToken(u) {
+  const payload = b64u(JSON.stringify({ s: u.sub, n: u.name, e: u.email, p: u.picture, x: Date.now() + USER_SESSION_S * 1000 }));
+  return payload + '.' + userSig(payload);
+}
+function getUser(req) {
+  if (!GOOGLE_READY) return null;
+  const t = parseCookies(req)[USER_COOKIE];
+  if (typeof t !== 'string') return null;
+  const parts = t.split('.');
+  if (parts.length !== 2 || !safeEq(parts[1], userSig(parts[0]))) return null;
+  try {
+    const d = JSON.parse(fromB64u(parts[0]).toString('utf8'));
+    if (!d || !d.s || !(d.x > Date.now())) return null;
+    return { sub: String(d.s), name: String(d.n || ''), email: String(d.e || ''), picture: String(d.p || '') };
+  } catch (e) { return null; }
+}
+
+function baseUrl(req) {
+  const env = (process.env.PUBLIC_URL || process.env.RENDER_EXTERNAL_URL || '').trim().replace(/\/+$/, '');
+  if (env) return env;
+  return (isHttps(req) ? 'https' : 'http') + '://' + (req.headers.host || 'localhost');
+}
+function redirect(res, loc) { res.writeHead(302, { 'Location': loc, 'Cache-Control': 'no-store' }); res.end(); }
+function loginFail(req, res, why) {
+  console.log('Google login failed:', why);
+  addCookie(req, res, STATE_COOKIE, '', 0);
+  redirect(res, '/?login=failed#login');
+}
+
+async function handleAuth(req, res, pathname) {
+  if (req.method !== 'GET') return send404(res);
+  if (pathname === '/auth/google') {
+    if (!GOOGLE_READY) return loginFail(req, res, 'not configured (GOOGLE-ID / GOOGLE-SECRET / SESSION_SECRET)');
+    const state = b64u(crypto.randomBytes(16));
+    const verifier = b64u(crypto.randomBytes(32));
+    const challenge = b64u(crypto.createHash('sha256').update(verifier).digest());
+    addCookie(req, res, STATE_COOKIE, state + '.' + verifier, 600);
+    const q = new URLSearchParams({
+      client_id: G_ID, redirect_uri: baseUrl(req) + '/auth/google/callback', response_type: 'code',
+      scope: 'openid email profile', state: state, code_challenge: challenge, code_challenge_method: 'S256', prompt: 'select_account'
+    });
+    return redirect(res, G_AUTH_URL + '?' + q.toString());
+  }
+  if (pathname === '/auth/google/callback') {
+    if (!GOOGLE_READY) return loginFail(req, res, 'not configured');
+    const url = new URL(req.url, 'http://x');
+    const code = url.searchParams.get('code'), state = url.searchParams.get('state');
+    const saved = String(parseCookies(req)[STATE_COOKIE] || '').split('.');
+    if (url.searchParams.get('error')) return loginFail(req, res, 'google error: ' + url.searchParams.get('error'));
+    if (!code || !state || saved.length !== 2 || !safeEq(saved[0], state)) return loginFail(req, res, 'state mismatch');
+    try {
+      const r = await fetch(G_TOKEN_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: new URLSearchParams({
+          code: code, client_id: G_ID, client_secret: G_SECRET, redirect_uri: baseUrl(req) + '/auth/google/callback',
+          grant_type: 'authorization_code', code_verifier: saved[1]
+        }).toString(),
+        signal: AbortSignal.timeout(15000)
+      });
+      const tok = await r.json();
+      if (!r.ok || !tok.id_token) return loginFail(req, res, 'token exchange: ' + (tok.error || r.status) + ' ' + (tok.error_description || ''));
+      const p = JSON.parse(fromB64u(String(tok.id_token).split('.')[1] || '').toString('utf8'));
+      const issOk = p.iss === 'https://accounts.google.com' || p.iss === 'accounts.google.com';
+      if (!issOk || p.aud !== G_ID || !(p.exp * 1000 > Date.now()) || !p.sub) return loginFail(req, res, 'bad id_token claims');
+      if (p.email && p.email_verified === false) return loginFail(req, res, 'email not verified');
+      const user = {
+        sub: String(p.sub),
+        name: String(p.name || (p.email ? p.email.split('@')[0] : 'User')).slice(0, 60),
+        email: String(p.email || '').slice(0, 120),
+        picture: /^https:\/\//.test(p.picture || '') ? String(p.picture).slice(0, 300) : ''
+      };
+      addCookie(req, res, USER_COOKIE, makeUserToken(user), USER_SESSION_S);
+      addCookie(req, res, STATE_COOKIE, '', 0);
+      return redirect(res, '/');
+    } catch (e) {
+      return loginFail(req, res, 'exception: ' + (e && e.message));
+    }
+  }
+  return send404(res);
+}
+
 const PLAYER_API = process.env.UID_API_URL || 'https://auraffxserverinfocheckerapi.onrender.com/api/player?uid=';
 const playerCache = new Map();
 const playerHits = new Map();
@@ -684,6 +805,10 @@ async function handlePlayer(req, res) {
 async function handleApi(req, res, pathname) {
   try {
     if (req.method === 'GET' && pathname === '/api/player') return await handlePlayer(req, res);
+    if (req.method === 'POST' && pathname === '/api/logout') {
+      addCookie(req, res, USER_COOKIE, '', 0);
+      return sendJson(res, 200, { ok: true });
+    }
 
     if (req.method === 'POST' && pathname === '/api/admin/login') {
       if (!ADMIN_PASSWORD) return sendJson(res, 503, { error: 'Render এ FFX-PASS সেট করা নেই। Environment এ FFX-PASS যোগ করে আবার Deploy করুন।' });
@@ -905,6 +1030,18 @@ function handle(req, res) {
     });
   }
 
+  if (pathname.startsWith('/auth/')) {
+    return handleAuth(req, res, pathname).catch(function () { try { redirect(res, '/?login=failed#login'); } catch (e) {} });
+  }
+
+  if (pathname === '/me.js') {
+    const site = req.headers['sec-fetch-site'];
+    const u = (site && site !== 'same-origin' && site !== 'none') ? null : getUser(req);
+    const me = u ? { loggedIn: true, name: u.name, email: u.email, picture: u.picture } : { loggedIn: false };
+    res.writeHead(200, { 'Content-Type': 'application/javascript; charset=utf-8', 'Cache-Control': 'no-store' });
+    return res.end('window.__ME=' + JSON.stringify(me).replace(/</g, '\\u003c') + ';');
+  }
+
   if (pathname.startsWith('/uploads/')) {
     const name = pathname.slice('/uploads/'.length);
     if (!SAFE_FILE.test(name)) {
@@ -961,5 +1098,6 @@ server.listen(PORT, '0.0.0.0', () => {
   console.log(`Server running on port ${PORT}`);
   if (!ADMIN_PASSWORD) console.log('⚠️  FFX-PASS সেট করা নেই — /admin লগইন বন্ধ থাকবে');
   if (!USE_GH && !process.env.DATA_DIR) console.log('⚠️  FFX-G বা DATA_DIR সেট নেই — Render এ restart/deploy হলে আপলোড ও সেটিংস মুছে যাবে');
+  console.log(GOOGLE_READY ? 'Google login: চালু' : '⚠️  Google login বন্ধ — GOOGLE-ID, GOOGLE-SECRET ও SESSION_SECRET (১৬+ অক্ষর) দরকার');
   console.log(USE_GH ? 'Storage: GitHub (' + (GH_REPO || '?') + ' @ ' + GH_BRANCH + ')' : 'Storage: লোকাল (FFX-G সেট করা নেই)');
 });

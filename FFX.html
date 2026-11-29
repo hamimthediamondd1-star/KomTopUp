@@ -12,6 +12,7 @@
 <link rel="apple-touch-icon" href="Main logo.jpg">
 <meta property="og:image" content="Main logo.jpg">
 <title>Nickname</title>
+<script src="/me.js"></script>
 <meta name="google-site-verification" content="2w7v48IgmV3Bw_hJY6R4opfaSqoGkISDPnD9YD4El2Y" />
 <meta name="description" content="Free Fire টপআপ, FF Likes, Weekly/Monthly, Level Up Pass — দ্রুত ও নিরাপদ ডেলিভারি">
 <script>
@@ -2081,11 +2082,16 @@ window.addEventListener('load', function(){ if (typeof syncAccountLinks === 'fun
 // ==========================================
 (function(){
   // লগইন সিস্টেম যুক্ত করলে এখানে ইউজারের তথ্য বসান
+  var ME = window.__ME || {};
   var USER = {
-    loggedIn: false,          // লগইন থাকলে true
-    name: '',                 // যেমন: 'MD EACIN 69'
-    email: '',                // যেমন: 'eacin69x@gmail.com'
-    avatar: ''                // প্রোফাইল ছবির লিংক (ফাঁকা থাকলে ডিফল্ট আইকন)
+    loggedIn: !!ME.loggedIn,  // Google লগইন থাকলে true (সার্ভার /me.js থেকে আসে)
+    name: ME.name || '',
+    email: ME.email || '',
+    avatar: ME.picture || ''
+  };
+  window.__logout = function(){
+    fetch('/api/logout', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: '{}' })
+      .catch(function(){}).then(function(){ location.hash = ''; location.reload(); });
   };
   var LOGIN_URL = '#login';
   var LOGOUT_URL = '#';
@@ -2109,8 +2115,8 @@ window.addEventListener('load', function(){ if (typeof syncAccountLinks === 'fun
     lo.querySelector('span').textContent = USER.loggedIn ? 'Logout' : 'Login';
     lo.querySelector('use').setAttribute('href', USER.loggedIn ? '#a-power' : '#a-in');
     lo.onclick = function(){
-      var u = USER.loggedIn ? LOGOUT_URL : LOGIN_URL;
-      if (u && u !== '#') location.href = u;
+      if (USER.loggedIn) { window.__logout(); return; }
+      if (LOGIN_URL && LOGIN_URL !== '#') location.href = LOGIN_URL;
     };
   })();
 
@@ -2169,7 +2175,7 @@ window.addEventListener('load', function(){ if (typeof syncAccountLinks === 'fun
 // ==========================================
 (function(){
   // লগইন সিস্টেম যুক্ত করলে এটা true করে দিন
-  var isLoggedIn=false;
+  var isLoggedIn=!!(window.__ME&&window.__ME.loggedIn);
   var LOGIN_URL='#login';
 
   var home=document.getElementById('homeView'), ff=document.getElementById('ffView'), foot=document.getElementById('siteFooter');
@@ -2235,7 +2241,7 @@ window.addEventListener('load', function(){ if (typeof syncAccountLinks === 'fun
     if(!sel.name){toast('আগে একটি রিচার্জ প্যাকেজ সিলেক্ট করুন');return;}
     if(uid.length<6){toast('সঠিক প্লেয়ার আইডি দিন');document.getElementById('uid').focus();return;}
     // TODO: অর্ডার সাবমিট লজিক এখানে বসান
-    toast('অর্ডার সাবমিট হচ্ছে... ('+sel.name+', '+sel.price+' টাকা, '+sel.pay+')');
+    toast('অর্ডার ও পেমেন্ট সিস্টেম এখনো চালু হয়নি, শীঘ্রই আসছে');
   });
   upd();
 })();
@@ -2245,7 +2251,7 @@ window.addEventListener('load', function(){ if (typeof syncAccountLinks === 'fun
 // ==========================================
 (function(){
   // লগইন সিস্টেম যুক্ত করলে এটা true করে দিন
-  var isLoggedIn=false;
+  var isLoggedIn=!!(window.__ME&&window.__ME.loggedIn);
   var LOGIN_URL='#login';
 
   var BALANCE=0;          // ইউজারের ওয়ালেট ব্যালেন্স (ব্যাকএন্ড থেকে বসান)
@@ -2319,7 +2325,7 @@ window.addEventListener('load', function(){ if (typeof syncAccountLinks === 'fun
     if(!sel.name){toast('আগে একটি রিচার্জ প্যাকেজ সিলেক্ট করুন');return;}
     if(uid.length<6){toast('সঠিক প্লেয়ার আইডি দিন');inp.focus();return;}
     // TODO: অর্ডার সাবমিট লজিক এখানে বসান
-    toast('অর্ডার সাবমিট হচ্ছে... ('+sel.name+', '+sel.price+' টাকা, '+sel.pay+')');
+    toast('অর্ডার ও পেমেন্ট সিস্টেম এখনো চালু হয়নি, শীঘ্রই আসছে');
   });
   upd();
 })();
@@ -2328,7 +2334,7 @@ window.addEventListener('load', function(){ if (typeof syncAccountLinks === 'fun
 // ==========================================
 (function(){
   // লগইন সিস্টেম যুক্ত করলে এটা true করে দিন
-  var isLoggedIn=false;
+  var isLoggedIn=!!(window.__ME&&window.__ME.loggedIn);
   var LOGIN_URL='#login';
 
   var BALANCE=0;          // ইউজারের ওয়ালেট ব্যালেন্স (ব্যাকএন্ড থেকে বসান)
@@ -2402,7 +2408,7 @@ window.addEventListener('load', function(){ if (typeof syncAccountLinks === 'fun
     if(!sel.name){toast('আগে একটি রিচার্জ প্যাকেজ সিলেক্ট করুন');return;}
     if(uid.length<6){toast('সঠিক প্লেয়ার আইডি দিন');inp.focus();return;}
     // TODO: অর্ডার সাবমিট লজিক এখানে বসান
-    toast('অর্ডার সাবমিট হচ্ছে... ('+sel.name+', '+sel.price+' টাকা, '+sel.pay+')');
+    toast('অর্ডার ও পেমেন্ট সিস্টেম এখনো চালু হয়নি, শীঘ্রই আসছে');
   });
   upd();
 })();
@@ -2411,7 +2417,7 @@ window.addEventListener('load', function(){ if (typeof syncAccountLinks === 'fun
 // ==========================================
 (function(){
   // লগইন সিস্টেম যুক্ত করলে এটা true করে দিন
-  var isLoggedIn=false;
+  var isLoggedIn=!!(window.__ME&&window.__ME.loggedIn);
   var LOGIN_URL='#login';
 
   var BALANCE=0;          // ইউজারের ওয়ালেট ব্যালেন্স (ব্যাকএন্ড থেকে বসান)
@@ -2485,7 +2491,7 @@ window.addEventListener('load', function(){ if (typeof syncAccountLinks === 'fun
     if(!sel.name){toast('আগে একটি রিচার্জ প্যাকেজ সিলেক্ট করুন');return;}
     if(uid.length<6){toast('সঠিক প্লেয়ার আইডি দিন');inp.focus();return;}
     // TODO: অর্ডার সাবমিট লজিক এখানে বসান
-    toast('অর্ডার সাবমিট হচ্ছে... ('+sel.name+', '+sel.price+' টাকা, '+sel.pay+')');
+    toast('অর্ডার ও পেমেন্ট সিস্টেম এখনো চালু হয়নি, শীঘ্রই আসছে');
   });
   upd();
 })();
@@ -2494,7 +2500,7 @@ window.addEventListener('load', function(){ if (typeof syncAccountLinks === 'fun
 // ==========================================
 (function(){
   // লগইন সিস্টেম যুক্ত করলে এটা true করে দিন
-  var isLoggedIn=false;
+  var isLoggedIn=!!(window.__ME&&window.__ME.loggedIn);
   var LOGIN_URL='#login';
 
   var BALANCE=0;          // ইউজারের ওয়ালেট ব্যালেন্স (ব্যাকএন্ড থেকে বসান)
@@ -2568,7 +2574,7 @@ window.addEventListener('load', function(){ if (typeof syncAccountLinks === 'fun
     if(!sel.name){toast('আগে একটি রিচার্জ প্যাকেজ সিলেক্ট করুন');return;}
     if(uid.length<6){toast('সঠিক প্লেয়ার আইডি দিন');inp.focus();return;}
     // TODO: অর্ডার সাবমিট লজিক এখানে বসান
-    toast('অর্ডার সাবমিট হচ্ছে... ('+sel.name+', '+sel.price+' টাকা, '+sel.pay+')');
+    toast('অর্ডার ও পেমেন্ট সিস্টেম এখনো চালু হয়নি, শীঘ্রই আসছে');
   });
   upd();
 })();
@@ -2577,7 +2583,7 @@ window.addEventListener('load', function(){ if (typeof syncAccountLinks === 'fun
 // ==========================================
 (function(){
   // লগইন সিস্টেম যুক্ত করলে এটা true করে দিন
-  var isLoggedIn=false;
+  var isLoggedIn=!!(window.__ME&&window.__ME.loggedIn);
   var LOGIN_URL='#login';
 
   var BALANCE=0;          // ইউজারের ওয়ালেট ব্যালেন্স (ব্যাকএন্ড থেকে বসান)
@@ -2651,7 +2657,7 @@ window.addEventListener('load', function(){ if (typeof syncAccountLinks === 'fun
     if(!sel.name){toast('আগে একটি রিচার্জ প্যাকেজ সিলেক্ট করুন');return;}
     if(uid.length<6){toast('সঠিক প্লেয়ার আইডি দিন');inp.focus();return;}
     // TODO: অর্ডার সাবমিট লজিক এখানে বসান
-    toast('অর্ডার সাবমিট হচ্ছে... ('+sel.name+', '+sel.price+' টাকা, '+sel.pay+')');
+    toast('অর্ডার ও পেমেন্ট সিস্টেম এখনো চালু হয়নি, শীঘ্রই আসছে');
   });
   upd();
 })();
@@ -2805,7 +2811,7 @@ window.addEventListener('load', function(){ if (typeof syncAccountLinks === 'fun
       var small=document.querySelector('#avBtn .av-inner'); if(small){ small.innerHTML=''; var i2=document.createElement('img'); i2.src=p.avatar; i2.alt='Profile'; i2.style.cssText='width:100%;height:100%;border-radius:50%;object-fit:cover'; small.appendChild(i2); }
     }
   };
-  window.setProfile({});
+  (function(){ var m = window.__ME || {}; window.setProfile(m.loggedIn ? { loggedIn: true, name: m.name, email: m.email, avatar: m.picture, balance: 0, orders: 0, codes: 0 } : {}); })();
 
   $('acRf').onclick=function(){
     var b=this; b.classList.remove('spin'); void b.offsetWidth; b.classList.add('spin');
@@ -3139,9 +3145,10 @@ window.addEventListener('load', function(){ if (typeof syncAccountLinks === 'fun
 // ==========================================
 (function(){
   // Google লগইন সিস্টেম যুক্ত করলে এখানে আপনার লিংক বসান (যেমন: '/auth/google')
-  var GOOGLE_LOGIN_URL = '#';
+  var GOOGLE_LOGIN_URL = '/auth/google';
   var panel=document.getElementById('accPanel');
   function sync(){
+    if(location.hash==='#login' && window.__ME && window.__ME.loggedIn){ location.hash=''; return; }
     if(location.hash==='#login'){
       panel.classList.remove('show'); panel.setAttribute('aria-hidden','true'); document.body.style.overflow='';
       if(typeof window.syncAccountLinks==='function') window.syncAccountLinks();
@@ -3152,6 +3159,10 @@ window.addEventListener('load', function(){ if (typeof syncAccountLinks === 'fun
     if(GOOGLE_LOGIN_URL && GOOGLE_LOGIN_URL!=='#') location.href=GOOGLE_LOGIN_URL;
     else { var t=document.getElementById('toast'); t.textContent='Google লগইন এখনও যুক্ত করা হয়নি'; t.classList.add('show'); setTimeout(function(){t.classList.remove('show')},2400); }
   };
+  if(/[?&]login=failed/.test(location.search)){
+    history.replaceState(null,'',location.pathname+'#login');
+    var tt=document.getElementById('toast'); tt.textContent='Google লগইন হয়নি, আবার চেষ্টা করুন'; tt.classList.add('show'); setTimeout(function(){tt.classList.remove('show')},3200);
+  }
   window.addEventListener('hashchange',sync); sync();
 })();
 </script>
@@ -3161,7 +3172,7 @@ window.addEventListener('load', function(){ if (typeof syncAccountLinks === 'fun
 // ==========================================
 (function(){
   function $(id){return document.getElementById(id)}
-  var loggedIn=false;
+  var loggedIn=!!(window.__ME&&window.__ME.loggedIn);
   var MIN=10;
   function toast(m){var t=$('toast'); t.textContent=m; t.classList.add('show'); clearTimeout(toast.t); toast.t=setTimeout(function(){t.classList.remove('show')},2400);}
 
