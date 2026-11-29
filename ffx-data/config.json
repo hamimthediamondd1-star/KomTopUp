@@ -165,6 +165,30 @@
           "price": 1246
         }
       ]
+    },
+    "wl": {
+      "packages": [
+        {
+          "label": "1X Weekly Lite",
+          "name": "1X Weekly Lite",
+          "price": 41
+        },
+        {
+          "label": "2X Weekly Lite",
+          "name": "2X Weekly Lite",
+          "price": 82
+        },
+        {
+          "label": "3X Weekly Lite",
+          "name": "3X Weekly Lite",
+          "price": 123
+        },
+        {
+          "label": "5X Weekly Lite",
+          "name": "5X Weekly Lite",
+          "price": 205
+        }
+      ]
     }
   },
   "texts": {
