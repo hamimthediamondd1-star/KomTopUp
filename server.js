@@ -1184,6 +1184,70 @@ async function creditWallet(c, p) {
     [p.user_sub, p.email, p.name, p.amount]);
 }
 
+// ---------- অটো টপআপ (UniPin ভাউচার → fftopup API) ----------
+// Render Environment: TOPUP_API_KEY (আবশ্যক), TOPUP_AUTO_PRODUCTS (ডিফল্ট: uid — কমা দিয়ে যেমন: uid,wm,wl,lu), TOPUP_API_URL (ঐচ্ছিক)
+const TOPUP_URL = String(process.env.TOPUP_API_URL || 'https://fftopup.emonaxc.com/api/topup-instant').trim();
+const TOPUP_KEY = String(process.env.TOPUP_API_KEY || '').trim();
+const TOPUP_AUTO = String(process.env.TOPUP_AUTO_PRODUCTS || 'uid').split(',').map(function (x) { return x.trim(); }).filter(Boolean);
+const autoBusy = new Set();
+
+async function autoFulfill(orderId, productKey) {
+  if (!pool || !TOPUP_KEY || TOPUP_AUTO.indexOf(productKey) === -1) return;
+  if (autoBusy.has(orderId)) return;
+  autoBusy.add(orderId);
+  try {
+    const r = await pool.query(
+      "SELECT o.player_uid, o.status, o.product_title, o.pkg_label, v.id AS vid, v.code " +
+      "FROM orders o JOIN vouchers v ON v.order_id = o.id AND v.status = 'reserved' WHERE o.id = $1", [orderId]);
+    if (!r.rowCount || r.rows[0].status !== 'pending') return;
+    const row = r.rows[0];
+    const label = '#' + orderId + ' · ' + (row.product_title || '') + ' · ' + (row.pkg_label || '') + ' · UID ' + row.player_uid;
+
+    let resp = null, data = null;
+    try {
+      resp = await fetch(TOPUP_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ api_key: TOPUP_KEY, orderid: 'ffx-' + orderId, playerid: String(row.player_uid), code: String(row.code) }),
+        signal: AbortSignal.timeout(100000)
+      });
+      data = await resp.json().catch(function () { return null; });
+    } catch (e) {
+      // রেসপন্স আসেনি — ভাউচার খরচ হয়েছে কিনা জানা নেই, তাই নিজে থেকে কিছু করা হবে না
+      console.log('autoFulfill no-response:', orderId, e && e.message);
+      notifyTg('⚠️ অটো টপআপের রেসপন্স আসেনি ' + label + '\nভাউচার খরচ হয়েছে কিনা চেক করে নিজে complete/cancel করুন।');
+      return;
+    }
+
+    if (resp.ok && data && data.status === 'success') {
+      const c = await pool.connect();
+      try {
+        await c.query('BEGIN');
+        await c.query("UPDATE vouchers SET status='used', used_at=now() WHERE id=$1", [row.vid]);
+        const u = await c.query("UPDATE orders SET status='completed', done_at=now() WHERE id=$1 AND status='pending'", [orderId]);
+        await c.query('COMMIT');
+        if (u.rowCount) notifyTg('✅ অটো টপআপ সফল ' + label + (data.nickname ? '\nনাম: ' + data.nickname : ''));
+        else notifyTg('⚠️ ভাউচার রিডিম হয়েছে কিন্তু অর্ডার আগেই প্রসেস/ক্যানসেল হয়ে গেছে ' + label);
+      } catch (e) {
+        try { await c.query('ROLLBACK'); } catch (_) {}
+        console.log('autoFulfill db error:', orderId, e && e.message);
+        notifyTg('⚠️ টপআপ সফল কিন্তু ডাটাবেস আপডেট হয়নি ' + label + '\nনিজে complete করুন।');
+      } finally { c.release(); }
+      return;
+    }
+
+    // ব্যর্থ — অর্ডার pending থাকবে, অ্যাডমিন নিজে দেখবে
+    const why = (data && (data.message || data.detail)) || ('HTTP ' + (resp && resp.status));
+    console.log('autoFulfill failed:', orderId, why);
+    notifyTg('❌ অটো টপআপ ব্যর্থ ' + label + '\nকারণ: ' + String(why).slice(0, 200) + '\nঅর্ডার pending আছে, নিজে দেখুন।');
+  } catch (e) {
+    console.log('autoFulfill error:', orderId, e && e.message);
+  } finally {
+    autoBusy.delete(orderId);
+  }
+}
+console.log(TOPUP_KEY ? '🤖 অটো টপআপ চালু (প্রোডাক্ট: ' + TOPUP_AUTO.join(',') + ')' : 'ℹ️ TOPUP_API_KEY সেট নেই — অটো টপআপ বন্ধ, ম্যানুয়াল চলবে');
+
 // SMS ও ইউজারের জমা দেওয়া পেমেন্ট মিললে (পরিমাণ ও মেথড একই) নিজে থেকেই Approve
 async function autoApprove(trxid) {
   if (!pool || !trxid) return false;
@@ -1367,6 +1431,7 @@ async function handlePay(req, res, pathname) {
         if (!vOk) { await c.query('ROLLBACK'); return sendJson(res, 400, { error: 'এই প্যাকেজের স্টক এখন শেষ। কিছুক্ষণ পর চেষ্টা করুন।' }); }
         await c.query('COMMIT');
         notifyTg('🛒 নতুন অর্ডার #' + Number(o.rows[0].id) + '\n' + productTitle(key) + ' · ' + pkg.label + '\nদাম: ' + price + '৳\nUID: ' + uid + '\nকাস্টমার: ' + (u.name || u.email) + (voucherBacked ? '\n🎟 ভাউচার প্রস্তুত (admin এ দেখুন)' : ''));
+        if (voucherBacked) { const newId = Number(o.rows[0].id); setImmediate(function () { autoFulfill(newId, key).catch(function () {}); }); }
         return sendJson(res, 200, { ok: true, id: Number(o.rows[0].id), balance: Number(w.rows[0].balance) });
       } catch (e) {
         try { await c.query('ROLLBACK'); } catch (_) {}
