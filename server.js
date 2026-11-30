@@ -911,7 +911,7 @@ async function handleApi(req, res, pathname) {
       return sendJson(res, 200, { ok: true });
     }
 
-    if (['/api/admin/payments', '/api/admin/payment', '/api/admin/orders', '/api/admin/order', '/api/admin/sms', '/api/admin/wallets', '/api/admin/vouchers'].indexOf(pathname) !== -1) return await handleAdminPay(req, res, pathname);
+    if (['/api/admin/payments', '/api/admin/payment', '/api/admin/orders', '/api/admin/order', '/api/admin/sms', '/api/admin/wallets', '/api/admin/vouchers', '/api/admin/user', '/api/admin/wallet-adjust', '/api/admin/block'].indexOf(pathname) !== -1) return await handleAdminPay(req, res, pathname);
 
     if (req.method === 'GET' && pathname === '/api/admin/config') {
       return sendJson(res, 200, currentView());
@@ -1120,7 +1120,13 @@ function dbReady() {
       " status TEXT NOT NULL DEFAULT 'free', order_id BIGINT, created_at TIMESTAMPTZ NOT NULL DEFAULT now(), used_at TIMESTAMPTZ);" +
       "CREATE UNIQUE INDEX IF NOT EXISTS vouchers_code_uq ON vouchers (product, pkg_name, upper(code));" +
       "CREATE INDEX IF NOT EXISTS vouchers_stock_idx ON vouchers (product, pkg_name, status);" +
-      "CREATE INDEX IF NOT EXISTS vouchers_order_idx ON vouchers (order_id);"
+      "CREATE INDEX IF NOT EXISTS vouchers_order_idx ON vouchers (order_id);" +
+      "CREATE TABLE IF NOT EXISTS blocked_users (" +
+      " user_sub TEXT PRIMARY KEY, email TEXT, name TEXT, reason TEXT, created_at TIMESTAMPTZ NOT NULL DEFAULT now());" +
+      "CREATE TABLE IF NOT EXISTS wallet_log (" +
+      " id BIGSERIAL PRIMARY KEY, user_sub TEXT NOT NULL, delta NUMERIC(12,2) NOT NULL, balance_after NUMERIC(12,2) NOT NULL," +
+      " note TEXT, created_at TIMESTAMPTZ NOT NULL DEFAULT now());" +
+      "CREATE INDEX IF NOT EXISTS wallet_log_user_idx ON wallet_log (user_sub, id DESC);"
     ).catch(function (e) { dbInit = null; throw e; });
   }
   return dbInit;
@@ -1265,6 +1271,11 @@ async function handlePay(req, res, pathname) {
   if (!pool) return sendJson(res, 503, { error: 'ওয়ালেট সিস্টেম এখনো চালু হয়নি' });
   try {
     await dbReady();
+
+    if (req.method === 'POST') {
+      const bl = await pool.query('SELECT 1 FROM blocked_users WHERE user_sub=$1', [u.sub]);
+      if (bl.rowCount) return sendJson(res, 403, { error: 'আপনার অ্যাকাউন্ট বন্ধ করা হয়েছে। Telegram সাপোর্টে যোগাযোগ করুন।' });
+    }
 
     if (req.method === 'GET' && pathname === '/api/pay/info') {
       const n = payNumbers(), methods = [];
@@ -1418,12 +1429,82 @@ async function handleAdminPay(req, res, pathname) {
     }
 
     if (req.method === 'GET' && pathname === '/api/admin/wallets') {
-      const r = await pool.query('SELECT name, email, balance, updated_at FROM wallets ORDER BY balance DESC, updated_at DESC LIMIT 500');
+      const r = await pool.query(
+        'SELECT w.user_sub, w.name, w.email, w.balance, w.updated_at, ' +
+        '(SELECT count(*)::int FROM orders o WHERE o.user_sub = w.user_sub) AS orders, ' +
+        "(SELECT count(*)::int FROM orders o WHERE o.user_sub = w.user_sub AND o.status = 'completed') AS done, " +
+        '(SELECT b.reason FROM blocked_users b WHERE b.user_sub = w.user_sub) AS reason, ' +
+        'EXISTS (SELECT 1 FROM blocked_users b WHERE b.user_sub = w.user_sub) AS blocked ' +
+        'FROM wallets w ORDER BY w.balance DESC, w.updated_at DESC LIMIT 500');
       const t = await pool.query('SELECT count(*)::int AS n, COALESCE(sum(balance),0) AS total FROM wallets');
+      const bc = await pool.query('SELECT count(*)::int AS n FROM blocked_users');
       return sendJson(res, 200, {
-        count: t.rows[0].n, total: Number(t.rows[0].total),
-        wallets: r.rows.map(function (x) { return { name: x.name || '', email: x.email || '', balance: Number(x.balance), at: x.updated_at }; })
+        count: t.rows[0].n, total: Number(t.rows[0].total), blockedCount: bc.rows[0].n,
+        wallets: r.rows.map(function (x) {
+          return { sub: x.user_sub, name: x.name || '', email: x.email || '', balance: Number(x.balance), at: x.updated_at,
+            orders: x.orders, done: x.done, blocked: !!x.blocked, reason: x.reason || '' };
+        })
       });
+    }
+
+    if (req.method === 'GET' && pathname === '/api/admin/user') {
+      const sub = String(new URL(req.url, 'http://x').searchParams.get('sub') || '').slice(0, 200);
+      if (!sub) return sendJson(res, 400, { error: 'ইউজার পাওয়া যায়নি' });
+      const o = await pool.query('SELECT id, product_title, pkg_label, price, player_uid, status, created_at FROM orders WHERE user_sub=$1 ORDER BY id DESC LIMIT 100', [sub]);
+      const g = await pool.query("SELECT product_title, pkg_label, count(*)::int AS n, COALESCE(sum(price),0) AS total FROM orders WHERE user_sub=$1 AND status <> 'cancelled' GROUP BY product_title, pkg_label ORDER BY n DESC LIMIT 30", [sub]);
+      const l = await pool.query('SELECT delta, balance_after, note, created_at FROM wallet_log WHERE user_sub=$1 ORDER BY id DESC LIMIT 15', [sub]);
+      return sendJson(res, 200, {
+        orders: o.rows.map(function (x) { return { id: Number(x.id), title: x.product_title, label: x.pkg_label, price: Number(x.price), uid: x.player_uid, status: x.status, at: x.created_at }; }),
+        groups: g.rows.map(function (x) { return { title: x.product_title, label: x.pkg_label, n: x.n, total: Number(x.total) }; }),
+        log: l.rows.map(function (x) { return { delta: Number(x.delta), after: Number(x.balance_after), note: x.note || '', at: x.created_at }; })
+      });
+    }
+
+    if (req.method === 'POST' && pathname === '/api/admin/wallet-adjust') {
+      const b = await readJson(req, 2048);
+      const sub = String(b.sub || '').slice(0, 200), action = String(b.action || '');
+      const note = String(b.note || '').slice(0, 120);
+      if (!sub) return sendJson(res, 400, { error: 'ইউজার পাওয়া যায়নি' });
+      let amt = Math.round(Number(b.amount) * 100) / 100;
+      if (action !== 'zero' && !(amt > 0 && amt <= 1000000)) return sendJson(res, 400, { error: 'সঠিক টাকার পরিমাণ দিন' });
+      const c = await pool.connect();
+      try {
+        await c.query('BEGIN');
+        const cur = await c.query('SELECT balance FROM wallets WHERE user_sub=$1 FOR UPDATE', [sub]);
+        if (!cur.rowCount) { await c.query('ROLLBACK'); return sendJson(res, 404, { error: 'ওয়ালেট পাওয়া যায়নি' }); }
+        const before = Number(cur.rows[0].balance);
+        let after;
+        if (action === 'add') after = before + amt;
+        else if (action === 'sub') { if (amt > before) { await c.query('ROLLBACK'); return sendJson(res, 400, { error: 'ব্যালেন্সের (৳' + before + ') চেয়ে বেশি কমানো যাবে না' }); } after = before - amt; }
+        else if (action === 'zero') after = 0;
+        else { await c.query('ROLLBACK'); return sendJson(res, 400, { error: 'ভুল কাজ' }); }
+        after = Math.round(after * 100) / 100;
+        await c.query('UPDATE wallets SET balance=$2, updated_at=now() WHERE user_sub=$1', [sub, after]);
+        await c.query('INSERT INTO wallet_log (user_sub, delta, balance_after, note) VALUES ($1,$2,$3,$4)', [sub, Math.round((after - before) * 100) / 100, after, note || ('admin: ' + action)]);
+        await c.query('COMMIT');
+        return sendJson(res, 200, { ok: true, balance: after });
+      } catch (e) {
+        try { await c.query('ROLLBACK'); } catch (_) {}
+        throw e;
+      } finally { c.release(); }
+    }
+
+    if (req.method === 'POST' && pathname === '/api/admin/block') {
+      const b = await readJson(req, 2048);
+      const sub = String(b.sub || '').slice(0, 200);
+      if (!sub) return sendJson(res, 400, { error: 'ইউজার পাওয়া যায়নি' });
+      if (b.action === 'block') {
+        const r = await pool.query(
+          'INSERT INTO blocked_users (user_sub, email, name, reason) SELECT user_sub, email, name, $2 FROM wallets WHERE user_sub=$1 ' +
+          'ON CONFLICT (user_sub) DO UPDATE SET reason = EXCLUDED.reason', [sub, String(b.reason || '').slice(0, 160)]);
+        if (!r.rowCount) return sendJson(res, 404, { error: 'ইউজার পাওয়া যায়নি' });
+        return sendJson(res, 200, { ok: true });
+      }
+      if (b.action === 'unblock') {
+        await pool.query('DELETE FROM blocked_users WHERE user_sub=$1', [sub]);
+        return sendJson(res, 200, { ok: true });
+      }
+      return sendJson(res, 400, { error: 'ভুল কাজ' });
     }
 
     if (req.method === 'GET' && pathname === '/api/admin/payments') {

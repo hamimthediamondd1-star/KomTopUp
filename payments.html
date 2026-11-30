@@ -20,6 +20,7 @@ input{width:100%;padding:12px;border:1px solid #e1e8f5;border-radius:12px;font-s
 code{background:#f1f5f9;padding:2px 6px;border-radius:6px;font-size:12.5px;word-break:break-all}
 #msg{padding:30px 10px;text-align:center;color:#666b85}#toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#0f172a;color:#fff;padding:11px 18px;border-radius:12px;font-size:14px;display:none;z-index:9}
 .help{font-size:13px;line-height:1.8;color:#475569}.help li{margin-bottom:4px}
+.act button.bl{background:#2563eb}
 </style></head><body>
 <h1>Admin <a href="/admin">← Site Admin</a></h1>
 <div id="gate" class="card" style="display:none">আগে <a href="/admin">/admin</a> এ লগইন করুন, তারপর এই পেজ আবার খুলুন।</div>
@@ -33,7 +34,8 @@ code{background:#f1f5f9;padding:2px 6px;border-radius:6px;font-size:12.5px;word-
     <button id="t-set" type="button">সেটিংস</button>
   </div>
   <div class="sub" id="sub"><button id="s-p" class="on" type="button">Pending</button><button id="s-a" type="button">সব</button></div>
-  <div id="usrbar" style="display:none"><input id="usq" type="search" placeholder="নাম বা ইমেইল দিয়ে খুঁজুন" style="width:100%;padding:10px;margin:8px 0;border:1px solid #ccc;border-radius:10px;font-size:14px"></div>
+  <div id="usrbar" style="display:none"><label style="display:flex;gap:8px;align-items:center;font-size:13px;margin:2px 0"><input type="checkbox" id="ublk" style="width:auto;margin:0"> শুধু ব্লক করা ইউজার দেখান</label>
+    <input id="usq" type="search" placeholder="নাম বা ইমেইল দিয়ে খুঁজুন" style="width:100%;padding:10px;margin:8px 0;border:1px solid #ccc;border-radius:10px;font-size:14px"></div>
   <div id="vbar" class="card" style="display:none">
     <b>নতুন ভাউচার কোড যোগ করুন</b>
     <select id="vpk" style="width:100%;padding:12px;margin:8px 0;border:1px solid #e1e8f5;border-radius:12px;font-size:15px"></select>
@@ -133,15 +135,46 @@ var usersData=null;
 function drawUsers(){
   var box=$('list');box.innerHTML='';
   if(!usersData)return;
-  var q=($('usq').value||'').trim().toLowerCase();
-  var top=el('div','card');top.appendChild(el('b',null,'মোট ইউজার: '+usersData.count+'  |  সবার ওয়ালেট মিলিয়ে: ৳ '+usersData.total));box.appendChild(top);
-  var list=usersData.wallets.filter(function(w){return !q||(w.name+' '+w.email).toLowerCase().indexOf(q)!==-1});
+  var q=($('usq').value||'').trim().toLowerCase(),onlyB=$('ublk').checked;
+  var top=el('div','card');top.appendChild(el('b',null,'মোট ইউজার: '+usersData.count+'  |  ব্লক করা: '+(usersData.blockedCount||0)+'  |  সবার ওয়ালেট মিলিয়ে: ৳ '+usersData.total));box.appendChild(top);
+  var list=usersData.wallets.filter(function(w){return (!onlyB||w.blocked)&&(!q||(w.name+' '+w.email).toLowerCase().indexOf(q)!==-1)});
   if(!list.length){empty(box,'কাউকে পাওয়া যায়নি');return}
   list.forEach(function(w){
     var c=el('div','card'),r=el('div','row');
-    r.appendChild(el('span','amt','৳ '+w.balance));c.appendChild(r);
-    kv(c,[['নাম',w.name||'-'],['ইমেইল',w.email||'-'],['শেষ আপডেট',fmt(w.at)]]);
-    box.appendChild(c)});
+    r.appendChild(el('span','amt','৳ '+w.balance));
+    r.appendChild(el('span','st '+(w.blocked?'rejected':'approved'),w.blocked?'ব্লক':'সক্রিয়'));c.appendChild(r);
+    var rows=[['নাম',w.name||'-'],['ইমেইল',w.email||'-'],['অর্ডার',w.orders+' টা (সম্পন্ন '+w.done+')'],['শেষ আপডেট',fmt(w.at)]];
+    if(w.blocked&&w.reason)rows.push(['ব্লকের কারণ',w.reason]);
+    kv(c,rows);
+    var bar=el('div','act');bar.style.flexWrap='wrap';
+    function mk(t,cls,fn){var x=el('button',cls,t);x.style.fontSize='13px';x.style.padding='9px';x.onclick=fn;bar.appendChild(x)}
+    function adj(action,label){return function(){
+      var amt=0;
+      if(action!=='zero'){var v=prompt(label+' — কত টাকা?');if(v===null)return;amt=Number(v);if(!(amt>0)){toast('সঠিক টাকা লিখুন');return}}
+      if(!confirm((action==='zero'?'ব্যালেন্স ০ করবেন?':(label+' ৳'+amt+'?'))+'\n'+(w.name||w.email)))return;
+      act('/api/admin/wallet-adjust',{sub:w.sub,action:action,amount:amt},loadUsers)}}
+    mk('+ টাকা যোগ','ok',adj('add','যোগ করবেন'));
+    mk('− টাকা কমান','no',adj('sub','কমাবেন'));
+    mk('ব্যালেন্স ০','no',adj('zero',''));
+    if(w.blocked)mk('আনব্লক করুন','ok',function(){if(confirm('আনব্লক করবেন?'))act('/api/admin/block',{sub:w.sub,action:'unblock'},loadUsers)});
+    else mk('ব্লক করুন','no',function(){var rs=prompt('ব্লকের কারণ (না লিখলেও চলবে):');if(rs===null)return;act('/api/admin/block',{sub:w.sub,action:'block',reason:rs},loadUsers)});
+    var det=el('div');det.style.display='none';
+    mk('অর্ডার ডাটা দেখুন','bl',function(){
+      if(det.style.display==='block'){det.style.display='none';return}
+      det.style.display='block';det.textContent='লোড হচ্ছে...';
+      api('/api/admin/user?sub='+encodeURIComponent(w.sub)).then(function(j){
+        det.innerHTML='';
+        if(!j.orders.length){det.appendChild(el('div','k','এখনো কোনো অর্ডার করেনি'))}
+        else{
+          det.appendChild(el('div','k','কী কী নিয়েছে (বাতিল বাদে):'));
+          j.groups.forEach(function(g){det.appendChild(el('div','k',g.title+' · '+g.label+' — '+g.n+' বার, মোট ৳'+g.total))});
+          det.appendChild(el('div','k','শেষ অর্ডারগুলো:'));
+          j.orders.slice(0,15).forEach(function(o){det.appendChild(el('div','k','#'+o.id+' '+o.title+' · '+o.label+' · ৳'+o.price+' · '+o.status+' · '+fmt(o.at)))});
+        }
+        if(j.log.length){det.appendChild(el('div','k','টাকা বদলের ইতিহাস (admin):'));
+          j.log.forEach(function(x){det.appendChild(el('div','k',(x.delta>=0?'+':'')+x.delta+' → ব্যালেন্স ৳'+x.after+' · '+fmt(x.at)))})}
+      }).catch(function(e){det.textContent=e.message})});
+    c.appendChild(bar);c.appendChild(det);box.appendChild(c)});
 }
 function loadUsers(){return api('/api/admin/wallets').then(function(j){usersData=j;drawUsers()})}
 function act(p,b,cb){api(p,b).then(function(){toast('হয়েছে ✓');cb()}).catch(function(e){toast(e.message);cb()})}
@@ -163,7 +196,7 @@ function loadSet(){
  $('hook').textContent=location.origin+'/api/sms-hook?key=আপনার_SMS_SECRET';
 }
 ['orders','payments','vouchers','users','sms','set'].forEach(function(x){$('t-'+x).onclick=function(){setTab(x)}});
-$('usq').oninput=drawUsers;
+$('usq').oninput=drawUsers;$('ublk').onchange=drawUsers;
 $('vadd').onclick=function(){
   if(!vData||!vData.packages.length){toast('আগে প্যাকেজ লোড হোক');return}
   var p=vData.packages[Number($('vpk').value)];if(!p)return;
@@ -172,6 +205,6 @@ $('vadd').onclick=function(){
 $('s-p').onclick=function(){all=false;$('s-p').className='on';$('s-a').className='';loadAll()};
 $('s-a').onclick=function(){all=true;$('s-a').className='on';$('s-p').className='';loadAll()};
 $('sv').onclick=function(){api('/api/admin/texts',{texts:{bkashNo:$('bk').value.trim(),nagadNo:$('ng').value.trim()}}).then(function(){toast('সেভ হয়েছে ✓')}).catch(function(e){toast(e.message)})};
-if(!tok()){$('gate').style.display='block'}else{$('app').style.display='block';loadAll();setInterval(function(){if(!document.hidden&&tab!=='set')loadAll()},20000)}
+if(!tok()){$('gate').style.display='block'}else{$('app').style.display='block';loadAll();setInterval(function(){if(!document.hidden&&tab!=='set'&&tab!=='users')loadAll()},20000)}
 })();
 </script></body></html>
