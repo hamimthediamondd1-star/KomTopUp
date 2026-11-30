@@ -954,6 +954,10 @@ html,body,.pk,.po,.btn,.pay,.q,.card,.nav a,.pv-back{touch-action:manipulation}
 .faq details{background:var(--card);border:1px solid var(--bd);border-radius:14px;padding:12px 14px;margin-bottom:8px}
 .faq summary{cursor:pointer;font-weight:700;font-size:14.5px;line-height:1.6}
 .faq details p{margin:8px 0 0;color:var(--mu);font-size:13.5px;line-height:1.85}
+
+.pk .stk{display:block;margin-top:3px;font-size:11px;font-weight:600;font-style:normal;color:#15803d}
+.pk .stk.low{color:#b45309}
+.pk.off .stk{color:#b91c1c}
 </style>
 </head>
 <body>
@@ -3316,5 +3320,36 @@ window.addEventListener('load', function(){ if (typeof syncAccountLinks === 'fun
 })();
 </script>
 <script type="application/ld+json">{"@context": "https://schema.org", "@type": "FAQPage", "mainEntity": [{"@type": "Question", "name": "কীভাবে টপআপ অর্ডার করব?", "acceptedAnswer": {"@type": "Answer", "text": "প্রথমে Google দিয়ে লগইন করুন, তারপর Add Money থেকে bKash বা Nagad দিয়ে ওয়ালেটে টাকা যোগ করুন। এরপর পছন্দের প্রোডাক্টে গিয়ে Player UID দিন, প্যাকেজ সিলেক্ট করে অর্ডার করুন।"}}, {"@type": "Question", "name": "Add Money করলে টাকা কখন ওয়ালেটে আসে?", "acceptedAnswer": {"@type": "Answer", "text": "সঠিক ট্রানজেকশন আইডি দিলে পেমেন্ট যাচাই হওয়ার পর টাকা ওয়ালেটে যোগ হয়। অটো যাচাই হলে সাথে সাথে, না হলে অ্যাডমিন দেখে যোগ করেন। দেরি হলে Telegram-এ ট্রানজেকশন আইডি সহ জানান।"}}, {"@type": "Question", "name": "অর্ডারের স্ট্যাটাস কোথায় দেখব?", "acceptedAnswer": {"@type": "Answer", "text": "নিচের My Orders ট্যাবে। অর্ডার প্রথমে প্রসেসিং থাকে, সম্পন্ন হলে স্ট্যাটাস সম্পন্ন দেখাবে।"}}, {"@type": "Question", "name": "ভুল UID দিলে কী হবে?", "acceptedAnswer": {"@type": "Answer", "text": "ভুল UID-তে টপআপ চলে গেলে ফেরত বা পুনরায় দেওয়া সম্ভব নয়। অর্ডারের আগে UID Checker দিয়ে আইডি যাচাই করে নিন।"}}, {"@type": "Question", "name": "অর্ডার বাতিল হলে টাকা কোথায় যাবে?", "acceptedAnswer": {"@type": "Answer", "text": "অর্ডার বাতিল হলে টাকা আপনার ওয়ালেটে ফেরত যায়।"}}, {"@type": "Question", "name": "১৮ বছরের নিচে কি অর্ডার করা যাবে?", "acceptedAnswer": {"@type": "Answer", "text": "না, অভিভাবকের অনুমতি ছাড়া ১৮ বছরের নিচের কেউ অর্ডার করতে পারবেন না।"}}]}</script>
+
+<script>
+(function(){
+  function apply(stock){
+    Object.keys(stock).forEach(function(gid){
+      var g=document.getElementById(gid); if(!g) return;
+      g.querySelectorAll('.pk').forEach(function(b){
+        var n=stock[gid][b.getAttribute('data-name')];
+        if(n===undefined) return;
+        var s=b.querySelector('.stk');
+        if(!s){s=document.createElement('em');s.className='stk';b.appendChild(s)}
+        var pr=b.querySelector('b');
+        if(n<=0){
+          s.textContent='Stock Out'; s.className='stk';
+          b.classList.add('off'); b.disabled=true; b.setAttribute('data-so','1');
+          if(pr&&!pr.getAttribute('data-p')){pr.setAttribute('data-p',pr.textContent)}
+          if(pr) pr.textContent='স্টক শেষ';
+        }else{
+          s.textContent='স্টক: '+n; s.className='stk'+(n<=5?' low':'');
+          if(b.getAttribute('data-so')==='1'){
+            b.classList.remove('off'); b.disabled=false; b.removeAttribute('data-so');
+            if(pr&&pr.getAttribute('data-p')) pr.textContent=pr.getAttribute('data-p');
+          }
+        }
+      });
+    });
+  }
+  function load(){fetch('/api/stock',{cache:'no-store'}).then(function(r){return r.json()}).then(function(d){apply(d.stock||{})}).catch(function(){});}
+  load(); setInterval(function(){if(!document.hidden)load()},30000);
+})();
+</script>
 </body>
 </html>

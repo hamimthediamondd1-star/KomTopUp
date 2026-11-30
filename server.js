@@ -851,11 +851,36 @@ async function handleLatestOrders(req, res) {
   }
 }
 
+
+// ---------- পাবলিক স্টক সংখ্যা (শুধু যে প্যাকেজে ভাউচার যোগ করা আছে) ----------
+let stockCache = { t: 0, d: null };
+async function handleStock(req, res) {
+  if (!pool) return sendJson(res, 200, { stock: {} });
+  const now = Date.now();
+  if (stockCache.d && now - stockCache.t < 8000) return sendJson(res, 200, stockCache.d);
+  try {
+    await dbReady();
+    const r = await pool.query("SELECT product, pkg_name, count(*) FILTER (WHERE status='free')::int AS free FROM vouchers GROUP BY product, pkg_name");
+    const stock = {};
+    r.rows.forEach(function (x) {
+      const p = PRODUCTS.filter(function (q) { return q.key === x.product; })[0];
+      if (!p || !p.grid) return;
+      (stock[p.grid] = stock[p.grid] || {})[x.pkg_name] = x.free;
+    });
+    const d = { stock: stock };
+    stockCache = { t: now, d: d };
+    return sendJson(res, 200, d);
+  } catch (e) {
+    return sendJson(res, 200, { stock: {} });
+  }
+}
+
 async function handleApi(req, res, pathname) {
   try {
     if (req.method === 'GET' && pathname === '/api/player') return await handlePlayer(req, res);
     if (pathname === '/api/sms-hook') return await handleSms(req, res);
     if (req.method === 'GET' && pathname === '/api/latest-orders') return await handleLatestOrders(req, res);
+    if (req.method === 'GET' && pathname === '/api/stock') return await handleStock(req, res);
     if (['/api/wallet', '/api/pay/info', '/api/pay/submit', '/api/order', '/api/orders'].indexOf(pathname) !== -1) return await handlePay(req, res, pathname);
     if (req.method === 'POST' && pathname === '/api/logout') {
       addCookie(req, res, USER_COOKIE, '', 0);
