@@ -886,7 +886,7 @@ async function handleApi(req, res, pathname) {
       return sendJson(res, 200, { ok: true });
     }
 
-    if (['/api/admin/payments', '/api/admin/payment', '/api/admin/orders', '/api/admin/order', '/api/admin/sms', '/api/admin/wallets'].indexOf(pathname) !== -1) return await handleAdminPay(req, res, pathname);
+    if (['/api/admin/payments', '/api/admin/payment', '/api/admin/orders', '/api/admin/order', '/api/admin/sms', '/api/admin/wallets', '/api/admin/vouchers'].indexOf(pathname) !== -1) return await handleAdminPay(req, res, pathname);
 
     if (req.method === 'GET' && pathname === '/api/admin/config') {
       return sendJson(res, 200, currentView());
@@ -1089,7 +1089,13 @@ function dbReady() {
       " product TEXT NOT NULL, product_title TEXT, pkg_name TEXT NOT NULL, pkg_label TEXT, price NUMERIC(12,2) NOT NULL," +
       " player_uid TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'pending'," +
       " created_at TIMESTAMPTZ NOT NULL DEFAULT now(), done_at TIMESTAMPTZ);" +
-      "CREATE INDEX IF NOT EXISTS orders_user_idx ON orders (user_sub, id DESC);"
+      "CREATE INDEX IF NOT EXISTS orders_user_idx ON orders (user_sub, id DESC);" +
+      "CREATE TABLE IF NOT EXISTS vouchers (" +
+      " id BIGSERIAL PRIMARY KEY, product TEXT NOT NULL, pkg_name TEXT NOT NULL, code TEXT NOT NULL," +
+      " status TEXT NOT NULL DEFAULT 'free', order_id BIGINT, created_at TIMESTAMPTZ NOT NULL DEFAULT now(), used_at TIMESTAMPTZ);" +
+      "CREATE UNIQUE INDEX IF NOT EXISTS vouchers_code_uq ON vouchers (product, pkg_name, upper(code));" +
+      "CREATE INDEX IF NOT EXISTS vouchers_stock_idx ON vouchers (product, pkg_name, status);" +
+      "CREATE INDEX IF NOT EXISTS vouchers_order_idx ON vouchers (order_id);"
     ).catch(function (e) { dbInit = null; throw e; });
   }
   return dbInit;
@@ -1304,6 +1310,9 @@ async function handlePay(req, res, pathname) {
       if (!(price > 0)) return sendJson(res, 400, { error: 'প্যাকেজের দাম ঠিক নেই' });
       const pend = await pool.query("SELECT count(*)::int AS n FROM orders WHERE user_sub=$1 AND status='pending'", [u.sub]);
       if (pend.rows[0].n >= 20) return sendJson(res, 429, { error: 'আগের অর্ডারগুলো কমপ্লিট হওয়া পর্যন্ত অপেক্ষা করুন' });
+      // এই প্যাকেজে ভাউচার স্টক বানানো থাকলে (একবারও কোড যোগ করা হলে) প্রতি অর্ডারে একটা ভাউচার আটকে রাখা হবে
+      const vb = await pool.query('SELECT 1 FROM vouchers WHERE product=$1 AND pkg_name=$2 LIMIT 1', [key, pkg.name]);
+      const voucherBacked = vb.rowCount > 0;
       const c = await pool.connect();
       try {
         await c.query('BEGIN');
@@ -1312,8 +1321,16 @@ async function handlePay(req, res, pathname) {
         const o = await c.query(
           'INSERT INTO orders (user_sub, email, name, product, product_title, pkg_name, pkg_label, price, player_uid) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING id',
           [u.sub, u.email, u.name, key, productTitle(key), pkg.name, pkg.label, price, uid]);
+        let vOk = true;
+        if (voucherBacked) {
+          const v = await c.query(
+            "UPDATE vouchers SET status='reserved', order_id=$3 WHERE id = (SELECT id FROM vouchers WHERE product=$1 AND pkg_name=$2 AND status='free' ORDER BY id LIMIT 1 FOR UPDATE SKIP LOCKED) RETURNING id",
+            [key, pkg.name, Number(o.rows[0].id)]);
+          vOk = v.rowCount > 0;
+        }
+        if (!vOk) { await c.query('ROLLBACK'); return sendJson(res, 400, { error: 'এই প্যাকেজের স্টক এখন শেষ। কিছুক্ষণ পর চেষ্টা করুন।' }); }
         await c.query('COMMIT');
-        notifyTg('🛒 নতুন অর্ডার #' + Number(o.rows[0].id) + '\n' + productTitle(key) + ' · ' + pkg.label + '\nদাম: ' + price + '৳\nUID: ' + uid + '\nকাস্টমার: ' + (u.name || u.email));
+        notifyTg('🛒 নতুন অর্ডার #' + Number(o.rows[0].id) + '\n' + productTitle(key) + ' · ' + pkg.label + '\nদাম: ' + price + '৳\nUID: ' + uid + '\nকাস্টমার: ' + (u.name || u.email) + (voucherBacked ? '\n🎟 ভাউচার প্রস্তুত (admin এ দেখুন)' : ''));
         return sendJson(res, 200, { ok: true, id: Number(o.rows[0].id), balance: Number(w.rows[0].balance) });
       } catch (e) {
         try { await c.query('ROLLBACK'); } catch (_) {}
@@ -1335,6 +1352,46 @@ async function handleAdminPay(req, res, pathname) {
     await dbReady();
     const all = new URL(req.url, 'http://x').searchParams.get('status') === 'all';
 
+    if (pathname === '/api/admin/vouchers') {
+      if (req.method === 'GET') {
+        const cnt = await pool.query("SELECT product, pkg_name, count(*) FILTER (WHERE status='free')::int AS free, count(*) FILTER (WHERE status='reserved')::int AS reserved, count(*) FILTER (WHERE status='used')::int AS used FROM vouchers GROUP BY product, pkg_name");
+        const map = {};
+        cnt.rows.forEach(function (x) { map[x.product + '|' + x.pkg_name] = x; });
+        const pk = [];
+        ORDERABLE.forEach(function (key) {
+          productPackages(key).forEach(function (p) {
+            const c = map[key + '|' + p.name];
+            pk.push({ product: key, ptitle: productTitle(key), name: p.name, label: p.label, price: Number(p.price),
+              tracked: !!c, free: c ? c.free : 0, reserved: c ? c.reserved : 0, used: c ? c.used : 0 });
+          });
+        });
+        return sendJson(res, 200, { packages: pk });
+      }
+      if (req.method === 'POST') {
+        const b = await readJson(req, 200000);
+        const key = String(b.product || ''), name = String(b.name || '');
+        if (ORDERABLE.indexOf(key) === -1 || !productPackages(key).some(function (p) { return p.name === name; })) return sendJson(res, 400, { error: 'প্যাকেজ পাওয়া যায়নি' });
+        if (b.action === 'delete_free') {
+          const d = await pool.query("DELETE FROM vouchers WHERE product=$1 AND pkg_name=$2 AND status='free'", [key, name]);
+          return sendJson(res, 200, { ok: true, deleted: d.rowCount });
+        }
+        const seen = {}, codes = [];
+        String(b.codes || '').split(/\r?\n/).forEach(function (l) {
+          const t = l.trim();
+          if (t.length < 4 || t.length > 120) return;
+          const k = t.toUpperCase();
+          if (seen[k]) return;
+          seen[k] = 1; codes.push(t);
+        });
+        if (!codes.length) return sendJson(res, 400, { error: 'কোনো কোড পাওয়া যায়নি (প্রতি লাইনে একটা কোড দিন)' });
+        if (codes.length > 500) return sendJson(res, 400, { error: 'একবারে সর্বোচ্চ ৫০০টা কোড দিন' });
+        const ins = await pool.query(
+          'INSERT INTO vouchers (product, pkg_name, code) SELECT $1::text, $2::text, c FROM unnest($3::text[]) AS c ON CONFLICT DO NOTHING',
+          [key, name, codes]);
+        return sendJson(res, 200, { ok: true, added: ins.rowCount, skipped: codes.length - ins.rowCount });
+      }
+    }
+
     if (req.method === 'GET' && pathname === '/api/admin/wallets') {
       const r = await pool.query('SELECT name, email, balance, updated_at FROM wallets ORDER BY balance DESC, updated_at DESC LIMIT 500');
       const t = await pool.query('SELECT count(*)::int AS n, COALESCE(sum(balance),0) AS total FROM wallets');
@@ -1354,9 +1411,10 @@ async function handleAdminPay(req, res, pathname) {
 
     if (req.method === 'GET' && pathname === '/api/admin/orders') {
       const r = await pool.query(
-        'SELECT id, name, email, product_title, pkg_label, price, player_uid, status, created_at, done_at FROM orders ' +
-        (all ? '' : "WHERE status='pending' ") + 'ORDER BY id DESC LIMIT 100');
-      return sendJson(res, 200, { orders: r.rows.map(function (x) { return Object.assign(fmtOrder(x), { name: x.name, email: x.email }); }) });
+        'SELECT o.id, o.name, o.email, o.product_title, o.pkg_label, o.price, o.player_uid, o.status, o.created_at, o.done_at, v.code AS voucher ' +
+        'FROM orders o LEFT JOIN vouchers v ON v.order_id = o.id ' +
+        (all ? '' : "WHERE o.status='pending' ") + 'ORDER BY o.id DESC LIMIT 100');
+      return sendJson(res, 200, { orders: r.rows.map(function (x) { return Object.assign(fmtOrder(x), { name: x.name, email: x.email, voucher: x.voucher || null }); }) });
     }
 
     if (req.method === 'GET' && pathname === '/api/admin/sms') {
@@ -1371,6 +1429,7 @@ async function handleAdminPay(req, res, pathname) {
       if (b.action === 'reject') {
         const r = await pool.query("UPDATE payments SET status='rejected', decided_at=now() WHERE id=$1 AND status='pending'", [id]);
         if (!r.rowCount) return sendJson(res, 400, { error: 'এটা আগেই প্রসেস হয়ে গেছে' });
+        await pool.query("UPDATE vouchers SET status='used', used_at=now() WHERE order_id=$1", [id]);
         return sendJson(res, 200, { ok: true });
       }
       if (b.action === 'approve') {
@@ -1407,6 +1466,7 @@ async function handleAdminPay(req, res, pathname) {
           if (!r.rowCount) { await c.query('ROLLBACK'); return sendJson(res, 400, { error: 'এটা আগেই প্রসেস হয়ে গেছে' }); }
           const o = r.rows[0];
           await creditWallet(c, { user_sub: o.user_sub, email: o.email, name: o.name, amount: o.price });
+          await c.query("UPDATE vouchers SET status='free', order_id=NULL WHERE order_id=$1 AND status='reserved'", [id]);
           await c.query('COMMIT');
           return sendJson(res, 200, { ok: true });
         } catch (e) {

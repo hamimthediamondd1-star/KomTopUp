@@ -27,12 +27,19 @@ code{background:#f1f5f9;padding:2px 6px;border-radius:6px;font-size:12.5px;word-
   <div class="tabs">
     <button id="t-orders" class="on" type="button">অর্ডার<b id="c-orders"></b></button>
     <button id="t-payments" type="button">পেমেন্ট<b id="c-payments"></b></button>
+    <button id="t-vouchers" type="button">ভাউচার</button>
     <button id="t-users" type="button">ইউজার</button>
     <button id="t-sms" type="button">SMS</button>
     <button id="t-set" type="button">সেটিংস</button>
   </div>
   <div class="sub" id="sub"><button id="s-p" class="on" type="button">Pending</button><button id="s-a" type="button">সব</button></div>
   <div id="usrbar" style="display:none"><input id="usq" type="search" placeholder="নাম বা ইমেইল দিয়ে খুঁজুন" style="width:100%;padding:10px;margin:8px 0;border:1px solid #ccc;border-radius:10px;font-size:14px"></div>
+  <div id="vbar" class="card" style="display:none">
+    <b>নতুন ভাউচার কোড যোগ করুন</b>
+    <select id="vpk" style="width:100%;padding:12px;margin:8px 0;border:1px solid #e1e8f5;border-radius:12px;font-size:15px"></select>
+    <textarea id="vcodes" rows="6" placeholder="প্রতি লাইনে একটা কোড পেস্ট করুন" style="width:100%;padding:12px;border:1px solid #e1e8f5;border-radius:12px;font-size:14px;font-family:monospace"></textarea>
+    <button class="sv" id="vadd" type="button">কোড সেভ করুন</button>
+  </div>
   <div id="list"></div>
   <div id="set" style="display:none">
     <div class="card">
@@ -73,7 +80,7 @@ function loadOrders(){return api('/api/admin/orders?status='+(all?'all':'pending
  if(!j.orders.length){empty(box,all?'কোনো অর্ডার নেই':'কোনো পেন্ডিং অর্ডার নেই ✓');return}
  j.orders.forEach(function(o){
   var c=el('div','card'),r=el('div','row');r.appendChild(el('span','amt','৳ '+o.price));r.appendChild(el('span','st '+o.status,o.status));c.appendChild(r);
-  kv(c,[['প্রোডাক্ট',o.title||'-'],['প্যাকেজ',o.label||'-'],['প্লেয়ার আইডি',o.uid,1],['ইউজার',(o.name||'-')+' ('+(o.email||'-')+')'],['সময়',fmt(o.at)]]);
+  kv(c,[['প্রোডাক্ট',o.title||'-'],['প্যাকেজ',o.label||'-'],['প্লেয়ার আইডি',o.uid,1]].concat(o.voucher?[['ভাউচার কোড',o.voucher,1]]:[]).concat([['ইউজার',(o.name||'-')+' ('+(o.email||'-')+')'],['সময়',fmt(o.at)]]));
   if(o.status==='pending'){var a=el('div','act'),ok=el('button','ok','Complete'),no=el('button','no','Cancel + Refund');
    ok.onclick=function(){if(confirm('টপ-আপ দেওয়া হয়ে গেছে? Complete করবেন?'))act('/api/admin/order',{id:o.id,action:'complete'},loadAll)};
    no.onclick=function(){if(confirm('অর্ডার বাতিল করে ৳'+o.price+' ইউজারের ওয়ালেটে ফেরত দেবেন?'))act('/api/admin/order',{id:o.id,action:'cancel'},loadAll)};
@@ -105,6 +112,23 @@ function loadSms(){return api('/api/admin/sms').then(function(j){
   kv(c,[['TrxID',s.trxid||'-'],['মেথড',s.method||'-'],['সময়',fmt(s.created_at)]]);
   var raw=el('div','k',s.raw||'');c.appendChild(raw);box.appendChild(c)})})}
 
+var vData=null;
+function loadVouchers(){return api('/api/admin/vouchers').then(function(j){
+  vData=j;var sel=$('vpk'),keep=sel.value;
+  if(!sel.options.length||sel.dataset.n!=String(j.packages.length)){
+    sel.innerHTML='';sel.dataset.n=String(j.packages.length);
+    j.packages.forEach(function(p,i){var o=document.createElement('option');o.value=String(i);o.textContent=p.ptitle+' — '+p.label+' (৳'+p.price+')';sel.appendChild(o)});
+    if(keep)sel.value=keep}
+  var box=$('list');box.innerHTML='';
+  var top=el('div','card help','ভাউচার যোগ করা প্যাকেজে অর্ডার এলে একটা কোড নিজে থেকে আটকে যাবে, আর অর্ডারে (অর্ডার ট্যাবে) কোডটা দেখাবে। স্টক শেষ হলে ওই প্যাকেজে অর্ডার বন্ধ হবে।');box.appendChild(top);
+  j.packages.forEach(function(p){
+    if(!p.tracked)return;
+    var c=el('div','card'),r=el('div','row');r.appendChild(el('b',null,p.ptitle+' — '+p.label));
+    r.appendChild(el('span','st '+(p.free?'approved':'rejected'),p.free?('স্টক '+p.free):'স্টক শেষ'));c.appendChild(r);
+    kv(c,[['ফ্রি',String(p.free)],['অর্ডারে আটকানো',String(p.reserved)],['ব্যবহৃত',String(p.used)]]);
+    if(p.free){var d=el('button','cp','ফ্রি কোডগুলো মুছুন');d.onclick=function(){if(confirm('এই প্যাকেজের '+p.free+'টা ফ্রি কোড মুছে ফেলবেন?'))act('/api/admin/vouchers',{action:'delete_free',product:p.product,name:p.name},loadAll)};c.appendChild(d)}
+    box.appendChild(c)});
+  if(!box.querySelector('.st'))empty(box,'এখনো কোনো ভাউচার যোগ হয়নি')})}
 var usersData=null;
 function drawUsers(){
   var box=$('list');box.innerHTML='';
@@ -126,10 +150,11 @@ function loadAll(){
  api('/api/admin/payments?status=pending').then(function(j){badge('c-payments',j.payments.length)}).catch(function(){});
  if(tab==='orders')return loadOrders().catch(function(e){toast(e.message)});
  if(tab==='payments')return loadPayments().catch(function(e){toast(e.message)});
+ if(tab==='vouchers')return loadVouchers().catch(function(e){toast(e.message)});
  if(tab==='users')return loadUsers().catch(function(e){toast(e.message)});
  if(tab==='sms')return loadSms().catch(function(e){toast(e.message)});
 }
-function setTab(t){tab=t;$('usrbar').style.display=t==='users'?'block':'none';['orders','payments','users','sms','set'].forEach(function(x){$('t-'+x).className=x===t?'on':''});
+function setTab(t){tab=t;$('usrbar').style.display=t==='users'?'block':'none';$('vbar').style.display=t==='vouchers'?'block':'none';['orders','payments','vouchers','users','sms','set'].forEach(function(x){$('t-'+x).className=x===t?'on':''});
  $('sub').style.display=(t==='orders'||t==='payments')?'flex':'none';$('list').style.display=t==='set'?'none':'block';$('set').style.display=t==='set'?'block':'none';
  if(t==='set')loadSet();else loadAll()}
 function loadSet(){
@@ -137,8 +162,13 @@ function loadSet(){
  api('/api/admin/sms').then(function(j){$('smsState').textContent=j.enabled?'✓ SMS_SECRET সেট আছে (অটো ভেরিফাই চালু)':'✗ SMS_SECRET সেট নেই (অটো ভেরিফাই বন্ধ)'}).catch(function(){});
  $('hook').textContent=location.origin+'/api/sms-hook?key=আপনার_SMS_SECRET';
 }
-['orders','payments','users','sms','set'].forEach(function(x){$('t-'+x).onclick=function(){setTab(x)}});
+['orders','payments','vouchers','users','sms','set'].forEach(function(x){$('t-'+x).onclick=function(){setTab(x)}});
 $('usq').oninput=drawUsers;
+$('vadd').onclick=function(){
+  if(!vData||!vData.packages.length){toast('আগে প্যাকেজ লোড হোক');return}
+  var p=vData.packages[Number($('vpk').value)];if(!p)return;
+  var t=$('vcodes').value;if(!t.trim()){toast('কোড পেস্ট করুন');return}
+  api('/api/admin/vouchers',{product:p.product,name:p.name,codes:t}).then(function(j){$('vcodes').value='';toast(j.added+'টা যোগ হয়েছে'+(j.skipped?' ('+j.skipped+'টা আগেই ছিল)':''));loadAll()}).catch(function(e){toast(e.message)})};
 $('s-p').onclick=function(){all=false;$('s-p').className='on';$('s-a').className='';loadAll()};
 $('s-a').onclick=function(){all=true;$('s-a').className='on';$('s-p').className='';loadAll()};
 $('sv').onclick=function(){api('/api/admin/texts',{texts:{bkashNo:$('bk').value.trim(),nagadNo:$('ng').value.trim()}}).then(function(){toast('সেভ হয়েছে ✓')}).catch(function(e){toast(e.message)})};
