@@ -1735,6 +1735,90 @@ async function handleAdminPay(req, res, pathname) {
   }
 }
 
+
+// ---------- SEO: আলাদা ল্যান্ডিং পেজ + sitemap.xml + robots.txt ----------
+// হোম পেজের সার্ভিসগুলো #hash দিয়ে চলে, Google সেগুলো আলাদা পেজ ধরে না। তাই প্রতিটার জন্য আলাদা URL (দাম/প্যাকেজ অটো আপডেট হয়)।
+const SEO_PAGES = {
+  '/free-fire-diamond-topup': { key: 'uid', hash: 'uid-topup', name: 'Free Fire Diamond Topup',
+    title: 'Free Fire Diamond Topup Bangladesh – UID দিয়ে ডায়মন্ড টপআপ | Kom TopUp',
+    desc: 'বাংলাদেশে Free Fire UID টপআপ। শুধু প্লেয়ার UID দিয়ে ডায়মন্ড কিনুন, বিকাশ/নগদে পেমেন্ট। দাম ও প্যাকেজ দেখুন।',
+    intro: 'Kom TopUp-এ আপনি শুধু আপনার Free Fire প্লেয়ার UID দিয়ে সরাসরি ডায়মন্ড টপআপ করতে পারবেন। পাসওয়ার্ড বা লগইন তথ্য দেওয়ার দরকার নেই। প্যাকেজ বেছে নিন, বিকাশ বা নগদে পেমেন্ট করুন, আর অর্ডারের অবস্থা "My Orders" থেকে দেখুন।' },
+  '/free-fire-likes': { key: 'ff', hash: 'ff-likes', name: 'Free Fire Likes',
+    title: 'Free Fire Likes কিনুন – FF Likes প্যাকেজ বাংলাদেশ | Kom TopUp',
+    desc: 'Free Fire প্রোফাইলের জন্য FF Likes প্যাকেজ। শুধু UID দিয়ে অর্ডার করুন, বিকাশ/নগদে পেমেন্ট।',
+    intro: 'আপনার Free Fire প্রোফাইলের জন্য Likes প্যাকেজ এখান থেকে অর্ডার করতে পারবেন। অর্ডার করতে শুধু প্লেয়ার UID লাগে। নিচের প্যাকেজ তালিকা থেকে পছন্দের প্যাকেজটি বেছে নিন।' },
+  '/weekly-monthly-membership': { key: 'wm', hash: 'weekly-monthly', name: 'Weekly / Monthly Membership',
+    title: 'Free Fire Weekly Monthly Membership কিনুন বাংলাদেশ | Kom TopUp',
+    desc: 'Free Fire Weekly ও Monthly মেম্বারশিপ UID দিয়ে কিনুন। দাম দেখুন, বিকাশ/নগদে পেমেন্ট করুন।',
+    intro: 'Free Fire-এর Weekly ও Monthly মেম্বারশিপ এখন আপনার UID দিয়েই অর্ডার করা যায়। নিচে বর্তমান দামসহ প্যাকেজগুলো দেখুন এবং পছন্দেরটি অর্ডার করুন।' },
+  '/weekly-lite-membership': { key: 'wl', hash: 'weekly-lite', name: 'Weekly Lite Membership',
+    title: 'Free Fire Weekly Lite Membership কিনুন | Kom TopUp',
+    desc: 'Free Fire Weekly Lite মেম্বারশিপ কম দামে UID দিয়ে অর্ডার করুন। বিকাশ/নগদে পেমেন্ট।',
+    intro: 'Weekly Lite মেম্বারশিপ কম খরচে নিয়মিত সুবিধা পেতে চাওয়া প্লেয়ারদের জন্য। শুধু UID দিয়ে অর্ডার করা যায়, প্যাকেজ ও দাম নিচে দেখুন।' },
+  '/level-up-pass': { key: 'lu', hash: 'level-up-pass', name: 'Level Up Pass',
+    title: 'Free Fire Level Up Pass কিনুন বাংলাদেশ | Kom TopUp',
+    desc: 'Free Fire Level Up Pass UID দিয়ে কিনুন। প্যাকেজ ও দাম দেখুন, বিকাশ/নগদে পেমেন্ট করুন।',
+    intro: 'Level Up Pass কিনতে আপনার Free Fire UID দিন, বাকি কাজ আমরা দেখব। নিচের তালিকায় বর্তমান প্যাকেজ ও দাম আছে।' },
+  '/indonesia-server-topup': { key: 'in', hash: 'indonesia-server', name: 'Indonesia Server Topup',
+    title: 'Free Fire Indonesia Server Topup বাংলাদেশ | Kom TopUp',
+    desc: 'Free Fire Indonesia সার্ভারের জন্য ডায়মন্ড টপআপ। UID দিয়ে অর্ডার, বিকাশ/নগদে পেমেন্ট।',
+    intro: 'আপনার অ্যাকাউন্ট Indonesia সার্ভারে হলে এখান থেকে সেই সার্ভারের জন্য টপআপ করতে পারবেন। অর্ডারের আগে UID ও সার্ভার ঠিক আছে কিনা মিলিয়ে নিন।' },
+  '/free-fire-uid-checker': { key: 'uc', hash: 'uid-checker', name: 'Free Fire UID Checker',
+    title: 'Free Fire UID Checker – UID দিয়ে প্লেয়ারের নাম দেখুন | Kom TopUp',
+    desc: 'Free Fire UID দিয়ে প্লেয়ারের নাম চেক করুন। টপআপের আগে UID ঠিক আছে কিনা মিলিয়ে নিন।',
+    intro: 'অর্ডারের আগে UID ভুল হয়েছে কিনা দেখতে UID Checker ব্যবহার করুন। UID লিখলে প্লেয়ারের নাম দেখা যাবে, তাই ভুল অ্যাকাউন্টে টপআপের ঝুঁকি কমে।' }
+};
+const seoEsc = function (v) { return String(v == null ? '' : v).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
+
+function sendSeoPage(req, res, slug) {
+  const pg = SEO_PAGES[slug], base = baseUrl(req), url = base + slug;
+  const pkgs = pg.key === 'uc' ? [] : productPackages(pg.key).filter(function (p) { return !p.off && Number(p.price) > 0; });
+  const rows = pkgs.map(function (p) { return '<tr><td>' + seoEsc(p.label || p.name) + '</td><td>৳ ' + seoEsc(Number(p.price)) + '</td></tr>'; }).join('');
+  const faq = [
+    ['কীভাবে ' + pg.name + ' অর্ডার করব?', 'নিচের "অর্ডার করুন" বাটনে চাপ দিয়ে Google দিয়ে লগইন করুন, প্যাকেজ ও প্লেয়ার UID দিন। ওয়ালেটে ব্যালেন্স না থাকলে আগে Add Money করুন।'],
+    ['কোন পেমেন্ট মেথডে টাকা দেওয়া যায়?', 'বিকাশ ও নগদের মাধ্যমে Add Money করা যায়। টাকা পাঠানোর পর ট্রানজেকশন আইডি (TrxID) দিয়ে ভেরিফাই করতে হয়।'],
+    ['অ্যাকাউন্টের পাসওয়ার্ড দিতে হবে কি?', 'না। অর্ডারের জন্য শুধু প্লেয়ার UID লাগে, পাসওয়ার্ড বা ওটিপি কখনো চাওয়া হয় না।']
+  ];
+  const others = Object.keys(SEO_PAGES).filter(function (k) { return k !== slug; }).map(function (k) { return '<a href="' + k + '">' + seoEsc(SEO_PAGES[k].name) + '</a>'; }).join('');
+  const ld = { '@context': 'https://schema.org', '@graph': [
+    { '@type': 'BreadcrumbList', itemListElement: [
+      { '@type': 'ListItem', position: 1, name: 'Kom TopUp', item: base + '/' },
+      { '@type': 'ListItem', position: 2, name: pg.name, item: url } ] },
+    { '@type': 'FAQPage', mainEntity: faq.map(function (f) { return { '@type': 'Question', name: f[0], acceptedAnswer: { '@type': 'Answer', text: f[1] } }; }) }
+  ] };
+  const html = '<!DOCTYPE html><html lang="bn"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">' +
+    '<title>' + seoEsc(pg.title) + '</title><meta name="description" content="' + seoEsc(pg.desc) + '">' +
+    '<link rel="canonical" href="' + seoEsc(url) + '"><meta name="robots" content="index,follow">' +
+    '<meta property="og:type" content="website"><meta property="og:title" content="' + seoEsc(pg.title) + '"><meta property="og:description" content="' + seoEsc(pg.desc) + '"><meta property="og:url" content="' + seoEsc(url) + '">' +
+    '<link rel="icon" type="image/jpeg" href="/Main%20logo.jpg">' +
+    '<script type="application/ld+json">' + JSON.stringify(ld).replace(/</g, '\\u003c') + '</script>' +
+    '<style>:root{--bg:#f5f8ff;--card:#fff;--bd:#e1e8f5;--v:#2563eb;--tx:#0f172a;--mu:#555c75}*{box-sizing:border-box}body{margin:0;font-family:Inter,"Noto Sans Bengali",Roboto,system-ui,sans-serif;background:var(--bg);color:var(--tx);line-height:1.8}main{max-width:720px;margin:0 auto;padding:18px 16px 60px}' +
+    'a{color:var(--v)}.bc{font-size:13px;color:var(--mu)}.box{background:var(--card);border:1px solid var(--bd);border-radius:18px;padding:6px 20px 22px;margin:12px 0}h1{font-size:22px;margin:14px 0 4px}h2{font-size:17px;margin:20px 0 4px}p{margin:6px 0;color:var(--mu);font-size:15px}' +
+    'table{width:100%;border-collapse:collapse;font-size:15px}td{padding:9px 6px;border-bottom:1px solid var(--bd)}td:last-child{text-align:right;font-weight:700}.cta{display:block;text-align:center;background:var(--v);color:#fff;text-decoration:none;font-weight:800;padding:14px;border-radius:14px;margin:16px 0}.links a{display:inline-block;margin:4px 10px 4px 0;font-size:14px}</style></head><body><main>' +
+    '<div class="bc"><a href="/">Kom TopUp</a> › ' + seoEsc(pg.name) + '</div>' +
+    '<div class="box"><h1>' + seoEsc(pg.name) + ' – বাংলাদেশ</h1><p>' + seoEsc(pg.intro) + '</p>' +
+    (rows ? '<h2>প্যাকেজ ও দাম</h2><table>' + rows + '</table>' : '') +
+    '<a class="cta" href="/#' + pg.hash + '">অর্ডার করুন →</a>' +
+    '<h2>অর্ডার করার ধাপ</h2><p>১. Google দিয়ে লগইন করুন। ২. Add Money থেকে বিকাশ বা নগদে ব্যালেন্স যোগ করুন। ৩. প্যাকেজ ও প্লেয়ার UID দিয়ে অর্ডার করুন। ৪. "My Orders" থেকে অবস্থা দেখুন।</p>' +
+    '<h2>সাধারণ প্রশ্ন</h2>' + faq.map(function (f) { return '<p><b>' + seoEsc(f[0]) + '</b><br>' + seoEsc(f[1]) + '</p>'; }).join('') + '</div>' +
+    '<div class="box links"><h2>আরও সার্ভিস</h2>' + others + '<a href="/">হোম</a><a href="/legal.html#terms">Terms</a><a href="/legal.html#privacy">Privacy</a></div></main></body></html>';
+  res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'public, max-age=300' });
+  res.end(req.method === 'HEAD' ? undefined : html);
+}
+function sendSitemap(req, res) {
+  const base = baseUrl(req);
+  const urls = ['/'].concat(Object.keys(SEO_PAGES), ['/legal.html']);
+  const xml = '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n' +
+    urls.map(function (u) { return '  <url><loc>' + seoEsc(base + u) + '</loc></url>'; }).join('\n') + '\n</urlset>\n';
+  res.writeHead(200, { 'Content-Type': 'application/xml; charset=utf-8', 'Cache-Control': 'public, max-age=3600' });
+  res.end(req.method === 'HEAD' ? undefined : xml);
+}
+function sendRobots(req, res) {
+  const txt = 'User-agent: *\nAllow: /\nDisallow: /admin\nDisallow: /api/\nDisallow: /auth/\n\nSitemap: ' + baseUrl(req) + '/sitemap.xml\n';
+  res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'public, max-age=3600' });
+  res.end(req.method === 'HEAD' ? undefined : txt);
+}
+
 const server = http.createServer((req, res) => {
   ready.then(function () { handle(req, res); }).catch(function () {
     try { res.writeHead(500, { 'Content-Type': 'text/plain; charset=utf-8' }); res.end('500 Internal Server Error'); } catch (e) {}
@@ -1816,6 +1900,13 @@ function handle(req, res) {
 
   if (pathname === '/' || pathname === '' || pathname === '/index.html' || pathname === '/FFX.html') {
     return sendHome(req, res);
+  }
+
+  if (req.method === 'GET' || req.method === 'HEAD') {
+    if (pathname === '/robots.txt') return sendRobots(req, res);
+    if (pathname === '/sitemap.xml') return sendSitemap(req, res);
+    const slug = pathname.length > 1 ? pathname.replace(/\/+$/, '') : pathname;
+    if (Object.prototype.hasOwnProperty.call(SEO_PAGES, slug)) return sendSeoPage(req, res, slug);
   }
 
   const filePath = path.normalize(path.join(ROOT_DIR, pathname));
