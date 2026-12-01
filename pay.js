@@ -52,6 +52,29 @@
     '.py-go{width:100%;padding:15px;border:0;border-radius:14px;background:var(--g,linear-gradient(135deg,#3b82f6,#1d4ed8));color:#fff;font-size:16px;font-weight:800;cursor:pointer}' +
     '.py-go[disabled]{opacity:.6}' +
     '.py-bk2{border:0;background:none;color:var(--mu,#666b85);font-size:14px;margin:12px auto 0;display:block;cursor:pointer}' +
+    '.py-ov.full{align-items:stretch}' +
+    '.py-ov.full .py-sh{max-width:480px;height:100%;max-height:100vh;border-radius:0;background:#eef3ff;padding:12px 12px 28px;transform:none}' +
+    '.pz-top{display:flex;align-items:center;gap:14px;background:#fff;border-radius:16px;padding:14px;margin-bottom:12px;position:relative}' +
+    '.pz-top .lg{width:62px;height:62px;flex:none;border-radius:50%;border:1px solid #dbe4f3;display:flex;align-items:center;justify-content:center;overflow:hidden;background:#fff}.pz-top img{width:46px;height:46px;object-fit:contain}' +
+    '.pz-top p{flex:1;margin:0;padding-right:22px;font-size:15px;line-height:1.55;font-weight:600;color:#1e3a8a}.pz-top .py-x{position:absolute;top:6px;right:6px;width:28px;height:28px;font-size:18px}' +
+    '.pz-amt{background:#fff;border-radius:16px;padding:16px 18px;margin-bottom:12px;font-size:30px;font-weight:800;color:#5b6b8c}' +
+    '.pz-card{background:var(--pc,#e11d26);border-radius:18px;padding:26px 20px 14px;color:#fff;margin-bottom:16px}' +
+    '.pz-card h2{margin:0 0 22px;text-align:center;font-size:21px;font-weight:800;color:#fff}' +
+    '.pz-card .py-in{border:3px solid rgba(255,255,255,.55);border-radius:14px;background:#fff;color:#0f172a;font-weight:700;font-size:17px;padding:17px 16px}' +
+    '.pz-card .py-in:focus{border-color:#facc15}' +
+    '.pz-card .py-in.bad,.pz-card .py-in.bad:focus{border-color:#facc15;background:#fff7ed;color:#b91c1c}' +
+    '.pz-card .py-er{color:#fff;background:rgba(0,0,0,.3);padding:8px 12px;border-radius:10px;margin:-4px 0 10px}' +
+    '.pz-ul{list-style:none;margin:6px 0 0;padding:0}' +
+    '.pz-ul li{padding:16px 0 16px 22px;position:relative;border-top:1px solid rgba(255,255,255,.25);font-size:16px;line-height:1.7;color:#fff}.pz-ul li:first-child{border-top:0}' +
+    '.pz-ul li:before{content:"";position:absolute;left:2px;top:26px;width:7px;height:7px;border-radius:50%;background:#fff}' +
+    '.pz-ul .hl{color:#facc15;font-weight:800}' +
+    '.pz-ul .py-no{display:inline-flex;margin:0 0 0 6px;color:#facc15;font-size:19px;font-weight:800;vertical-align:middle}.pz-ul .py-cp{margin-left:10px;background:var(--pd,#8b0019);color:#fff;border:0;border-radius:10px;padding:8px 14px;font-size:15px;font-weight:800}' +
+    '.pz-go{width:100%;padding:20px;border:0;border-radius:14px;background:var(--pd,#8b0019);color:#fff;font-size:19px;font-weight:800;cursor:pointer}' +
+    '.pz-go[disabled]{opacity:.6}' +
+    '.pz-back{border:0;background:none;color:#475569;font-size:14px;margin:12px auto 0;display:block;cursor:pointer}' +
+    '.pz-tt{position:fixed;right:14px;top:14px;transform:translateY(-20px);opacity:0;z-index:10001;width:calc(100% - 28px);max-width:420px;display:flex;align-items:center;gap:14px;background:rgba(205,70,70,.95);color:#fff;padding:18px 18px;border-radius:10px;font-weight:600;font-size:17px;line-height:1.5;box-shadow:0 8px 24px rgba(0,0,0,.25);transition:.25s;pointer-events:none}' +
+    '.pz-tt.on{opacity:1;transform:none}' +
+    '.pz-tt svg{flex:none;width:34px;height:34px}' +
     '.py-ok{text-align:center;padding:10px 0}.py-ok i{display:inline-flex;width:64px;height:64px;border-radius:50%;background:#dcfce7;color:#16a34a;font-size:34px;align-items:center;justify-content:center;font-style:normal;margin-bottom:12px}' +
     '.py-ok p{color:var(--mu,#666b85);line-height:1.7;font-size:14.5px;margin:8px 0 18px}' +
     '.py-hs{margin-top:16px;padding:16px;border-radius:20px;background:var(--card,#fff);border:1px solid var(--bd,#e1e8f5)}' +
@@ -65,6 +88,7 @@
   var ov = el('div', 'py-ov'), sh = el('div', 'py-sh');
   ov.appendChild(sh); document.body.appendChild(ov);
   ov.addEventListener('click', function (e) { if (e.target === ov) close(); });
+  function clear() { sh.innerHTML = ''; ov.classList.remove('full'); sh.style.removeProperty('--pc'); sh.style.removeProperty('--pd'); }
   function close() { ov.classList.remove('on'); document.body.style.overflow = ''; }
   function show() { ov.classList.add('on'); document.body.style.overflow = 'hidden'; }
   function head(title) {
@@ -78,7 +102,7 @@
   }
 
   function stepMethod(amount) {
-    sh.innerHTML = '';
+    clear();
     sh.appendChild(head('পেমেন্ট মেথড বেছে নিন'));
     sh.appendChild(amtBox(amount));
     if (!info || !info.methods.length) {
@@ -94,31 +118,57 @@
     });
   }
 
+  var ttEl = null;
+  function topToast(msg) {
+    if (!ttEl) { ttEl = el('div', 'pz-tt'); var ic = el('span'); ic.innerHTML = '<svg viewBox="0 0 24 24" fill="#fff"><path d="M12 1 3 5v6c0 5.5 3.8 10.7 9 12 5.2-1.3 9-6.5 9-12V5l-9-4zm1 15h-2v-2h2v2zm0-4h-2V7h2v5z"/></svg>'; ttEl.appendChild(ic); ttEl.appendChild(el('span')); document.body.appendChild(ttEl); }
+    ttEl.lastChild.textContent = msg; ttEl.classList.add('on');
+    clearTimeout(topToast.t); topToast.t = setTimeout(function () { ttEl.classList.remove('on'); }, 3800);
+  }
+  function hl(text) { return el('span', 'hl', text); }
+
   function stepPay(amount, m) {
-    sh.innerHTML = '';
-    sh.appendChild(head(m.name + ' দিয়ে পেমেন্ট'));
-    sh.appendChild(amtBox(amount));
-    var ol = el('ol', 'py-ol');
-    var code = m.id === 'bkash' ? '*247#' : '*167#';
-    ol.appendChild(el('li', null, code + ' ডায়াল করে অথবা ' + m.name + ' অ্যাপ খুলে Send Money-তে যান।'));
-    var li2 = el('li', null, 'এই নম্বরে টাকা পাঠান:'); li2.appendChild(el('br'));
-    var no = el('span', 'py-no', m.number);
-    var cp = el('button', 'py-cp', 'কপি'); cp.type = 'button';
-    cp.onclick = function () {
-      if (navigator.clipboard) navigator.clipboard.writeText(m.number).then(function () { toast('নম্বর কপি হয়েছে'); }, function () { toast(m.number); });
-      else toast(m.number);
-    };
-    no.appendChild(cp); li2.appendChild(no); ol.appendChild(li2);
-    ol.appendChild(el('li', null, 'ঠিক ' + amount + ' টাকা পাঠান। কম বা বেশি পাঠালে পেমেন্ট বাতিল হতে পারে।'));
-    ol.appendChild(el('li', null, 'পাঠানোর পর SMS-এ পাওয়া ট্রানজেকশন আইডি (TrxID) নিচে লিখে ভেরিফাই চাপুন।'));
-    sh.appendChild(ol);
+    clear(); ov.classList.add('full');
+    var pc = m.id === 'bkash' ? '#e2136e' : '#e11d26', pd = m.id === 'bkash' ? '#9d0a4c' : '#8b0019';
+    sh.style.setProperty('--pc', pc); sh.style.setProperty('--pd', pd);
+    var top = el('div', 'pz-top');
+    var lgw = el('div', 'lg');
+    var lg = document.querySelector('img[data-site-logo]');
+    if (lg) { var im = el('img'); im.src = lg.getAttribute('src'); im.alt = ''; lgw.appendChild(im); }
+    top.appendChild(lgw);
+    top.appendChild(el('p', null, 'আপনার টাকা পাঠানো সম্পন্ন হয়ে গেলে ট্রানজেকশন আইডি দিয়ে ভেরিফাই করুন। সমস্যা হলে সাপোর্টে যোগাযোগ করুন, ধন্যবাদ।'));
+    var x = el('button', 'py-x', '×'); x.type = 'button'; x.setAttribute('aria-label', 'Close'); x.onclick = close; top.appendChild(x);
+    sh.appendChild(top);
+    sh.appendChild(el('div', 'pz-amt', '৳ ' + amount));
+
+    var card = el('div', 'pz-card');
+    card.appendChild(el('h2', null, 'ট্রানজেকশন আইডি দিন'));
     var trx = el('input', 'py-in'); trx.type = 'text'; trx.placeholder = 'ট্রানজেকশন আইডি (TrxID)'; trx.maxLength = 20;
     trx.autocomplete = 'off'; trx.autocapitalize = 'characters'; trx.style.textTransform = 'uppercase';
     var trxEr = el('div', 'py-er');
     var snd = el('input', 'py-in'); snd.type = 'tel'; snd.placeholder = 'যে নম্বর থেকে পাঠিয়েছেন (01XXXXXXXXX)'; snd.maxLength = 14; snd.inputMode = 'numeric';
     var sndEr = el('div', 'py-er');
-    var go = el('button', 'py-go', 'ভেরিফাই'); go.type = 'button';
-    // ঘরটা লাল করে নিচে লেখা দেখায়
+    card.appendChild(trx); card.appendChild(trxEr); card.appendChild(snd); card.appendChild(sndEr);
+
+    var ul = el('ul', 'pz-ul');
+    var code = m.id === 'bkash' ? '*247#' : '*167#', NM = m.id === 'bkash' ? 'BKASH' : 'NAGAD';
+    var l1 = el('li'); l1.appendChild(hl(code)); l1.appendChild(document.createTextNode(' ডায়াল করে আপনার ' + NM + ' মোবাইল মেনুতে যান অথবা ' + NM + ' অ্যাপে যান।')); ul.appendChild(l1);
+    ul.appendChild(el('li', null, 'Send Money -এ ক্লিক করুন।'));
+    var l2 = el('li', null, 'এই নম্বরে টাকা পাঠান।');
+    var no = el('span', 'py-no', m.number);
+    var cp = el('button', 'py-cp', '⧉ কপি'); cp.type = 'button';
+    cp.onclick = function () {
+      if (navigator.clipboard) navigator.clipboard.writeText(m.number).then(function () { toast('নম্বর কপি হয়েছে'); }, function () { toast(m.number); });
+      else toast(m.number);
+    };
+    l2.appendChild(no); l2.appendChild(cp); ul.appendChild(l2);
+    var l3 = el('li', null, 'টাকার পরিমাণঃ '); l3.appendChild(hl(String(amount))); ul.appendChild(l3);
+    ul.appendChild(el('li', null, 'নিশ্চিত করে এখন আপনার ' + NM + ' মোবাইল মেনু PIN লিখুন।'));
+    ul.appendChild(el('li', null, 'টাকা পাঠান এবং ট্রানজ্যাকশন আইডি কপি করুন।'));
+    ul.appendChild(el('li', null, 'ট্রানজ্যাকশন আইডি লিখে ভেরিফাই চাপুন।'));
+    card.appendChild(ul);
+    sh.appendChild(card);
+
+    var go = el('button', 'pz-go', 'ভেরিফাই'); go.type = 'button';
     function setErr(inp, box, msg) { inp.classList.add('bad'); box.textContent = msg; box.classList.add('on'); }
     function clrErr(inp, box) { inp.classList.remove('bad'); box.classList.remove('on'); }
     trx.addEventListener('input', function () { clrErr(trx, trxEr); });
@@ -135,18 +185,18 @@
         .catch(function (e) {
           busy = false; go.disabled = false; go.textContent = 'ভেরিফাই';
           var msg = String(e.message || '');
-          if (/আগে (জমা|ব্যবহার|রিডিম)/.test(msg)) { setErr(trx, trxEr, 'এই ট্রানজেকশন আইডি আগেই রিডিম হয়ে গেছে (Already redeemed)'); trx.focus(); }
-          else if (/ট্রানজেকশন আইডি/.test(msg)) { setErr(trx, trxEr, msg); trx.focus(); }
+          if (/আগে (জমা|ব্যবহার|রিডিম)/.test(msg)) { var dm = 'আপনার ট্রানজ্যাকশন আইডিটি ইতোমধ্যে ব্যবহার করা হয়েছে।'; setErr(trx, trxEr, dm); topToast(dm); trx.focus(); }
+          else if (/ট্রানজেকশন আইডি/.test(msg)) { setErr(trx, trxEr, msg); topToast(msg); trx.focus(); }
           else if (/নম্বর/.test(msg) && /পাঠানো|সঠিক/.test(msg)) { setErr(snd, sndEr, msg); snd.focus(); }
-          else toast(msg);
+          else topToast(msg);
         });
     };
-    var back = el('button', 'py-bk2', '← মেথড বদলান'); back.type = 'button'; back.onclick = function () { stepMethod(amount); };
-    sh.appendChild(trx); sh.appendChild(trxEr); sh.appendChild(snd); sh.appendChild(sndEr); sh.appendChild(go); sh.appendChild(back);
+    var back = el('button', 'pz-back', '← মেথড বদলান'); back.type = 'button'; back.onclick = function () { stepMethod(amount); };
+    sh.appendChild(go); sh.appendChild(back);
   }
 
   function stepDone(auto) {
-    sh.innerHTML = '';
+    clear();
     var d = el('div', 'py-ok'); d.appendChild(el('i', null, '✓'));
     d.appendChild(el('b', null, auto ? 'টাকা যোগ হয়েছে' : 'পেমেন্ট জমা হয়েছে'));
     d.appendChild(el('p', null, auto ? 'আপনার পেমেন্ট যাচাই হয়ে গেছে, টাকা ওয়ালেটে যোগ হয়েছে।' : 'আপনার পেমেন্ট যাচাই করা হচ্ছে। মিলে গেলেই টাকা নিজে থেকে ওয়ালেটে যোগ হয়ে যাবে। ভুল বা মিথ্যা ট্রানজেকশন আইডি দিলে পেমেন্ট নিজে থেকে বাতিল হয়ে যাবে।'));
@@ -157,7 +207,7 @@
   window.onAddMoney = function (d) {
     var amount = parseInt(d && d.amount, 10);
     if (!amount || amount < 10 || amount > 50000) { toast('১০ থেকে ৫০০০০ টাকার মধ্যে লিখুন'); return; }
-    sh.innerHTML = ''; sh.appendChild(head('অপেক্ষা করুন...')); show();
+    clear(); sh.appendChild(head('অপেক্ষা করুন...')); show();
     api('/api/pay/info').then(function (i) { info = i; stepMethod(amount); })
       .catch(function (e) { close(); toast(e.message); });
   };
@@ -218,7 +268,7 @@
 
   function confirmOrder(v, pk, uid) {
     var price = +pk.getAttribute('data-price');
-    sh.innerHTML = ''; sh.appendChild(head('অর্ডার নিশ্চিত করুন')); show();
+    clear(); sh.appendChild(head('অর্ডার নিশ্চিত করুন')); show();
     var label = (pk.querySelector('span') || pk).textContent.trim();
     sh.appendChild(row('প্যাকেজ', label));
     sh.appendChild(row('প্লেয়ার আইডি', uid));
@@ -236,7 +286,7 @@
       api('/api/order', { product: v.key, name: pk.getAttribute('data-name'), price: price, uid: uid })
         .then(function () {
           busy = false; loadWallet();
-          sh.innerHTML = '';
+          clear();
           var d = el('div', 'py-ok'); d.appendChild(el('i', null, '✓'));
           d.appendChild(el('b', null, 'অর্ডার জমা হয়েছে'));
           d.appendChild(el('p', null, 'আপনার অর্ডার এখন পেন্ডিং আছে। টপ-আপ হয়ে গেলে My Orders-এ কমপ্লিট দেখাবে।'));
@@ -263,7 +313,7 @@
       if (!pk) { toast('আগে একটি রিচার্জ প্যাকেজ সিলেক্ট করুন'); return; }
       if (uid.length < 6) { toast('সঠিক প্লেয়ার আইডি দিন'); if (inp) inp.focus(); return; }
       if (po && po.getAttribute('data-pay') !== 'Wallet Pay') { toast('Instant Pay এখনো চালু হয়নি, Wallet Pay সিলেক্ট করুন'); return; }
-      sh.innerHTML = ''; sh.appendChild(head('অপেক্ষা করুন...')); show();
+      clear(); sh.appendChild(head('অপেক্ষা করুন...')); show();
       loadWallet().then(function () { confirmOrder(v, pk, uid); });
       return;
     }
