@@ -16,7 +16,7 @@
     if (body) { o.headers['Content-Type'] = 'application/json'; o.body = JSON.stringify(body); }
     return fetch(path, o).then(function (r) {
       return r.json().catch(function () { return {}; }).then(function (j) {
-        if (!r.ok) throw new Error(j.error || 'সমস্যা হয়েছে, আবার চেষ্টা করুন');
+        if (!r.ok) { var er = new Error(j.error || 'সমস্যা হয়েছে, আবার চেষ্টা করুন'); er.status = r.status; throw er; }
         return j;
       });
     });
@@ -46,6 +46,9 @@
     '.py-cp{border:1px solid var(--bd,#e1e8f5);background:var(--card,#fff);border-radius:10px;padding:5px 10px;font-size:13px;font-weight:700;cursor:pointer;color:var(--tx,#0f172a)}' +
     '.py-in{width:100%;box-sizing:border-box;padding:14px 16px;border-radius:14px;border:2px solid var(--bd,#e1e8f5);font-size:16px;margin-bottom:10px;background:var(--card,#fff);color:var(--tx,#0f172a)}' +
     '.py-in:focus{outline:0;border-color:var(--v,#2563eb)}' +
+    '.py-in.bad,.py-in.bad:focus{border-color:#dc2626;background:#fef2f2;color:#b91c1c}' +
+    '.py-er{display:none;color:#dc2626;font-size:13.5px;font-weight:700;line-height:1.5;margin:-4px 2px 10px}' +
+    '.py-er.on{display:block}' +
     '.py-go{width:100%;padding:15px;border:0;border-radius:14px;background:var(--g,linear-gradient(135deg,#3b82f6,#1d4ed8));color:#fff;font-size:16px;font-weight:800;cursor:pointer}' +
     '.py-go[disabled]{opacity:.6}' +
     '.py-bk2{border:0;background:none;color:var(--mu,#666b85);font-size:14px;margin:12px auto 0;display:block;cursor:pointer}' +
@@ -111,20 +114,35 @@
     sh.appendChild(ol);
     var trx = el('input', 'py-in'); trx.type = 'text'; trx.placeholder = 'ট্রানজেকশন আইডি (TrxID)'; trx.maxLength = 20;
     trx.autocomplete = 'off'; trx.autocapitalize = 'characters'; trx.style.textTransform = 'uppercase';
+    var trxEr = el('div', 'py-er');
     var snd = el('input', 'py-in'); snd.type = 'tel'; snd.placeholder = 'যে নম্বর থেকে পাঠিয়েছেন (01XXXXXXXXX)'; snd.maxLength = 14; snd.inputMode = 'numeric';
+    var sndEr = el('div', 'py-er');
     var go = el('button', 'py-go', 'ভেরিফাই'); go.type = 'button';
+    // ঘরটা লাল করে নিচে লেখা দেখায়
+    function setErr(inp, box, msg) { inp.classList.add('bad'); box.textContent = msg; box.classList.add('on'); }
+    function clrErr(inp, box) { inp.classList.remove('bad'); box.classList.remove('on'); }
+    trx.addEventListener('input', function () { clrErr(trx, trxEr); });
+    snd.addEventListener('input', function () { clrErr(snd, sndEr); });
     go.onclick = function () {
       if (busy) return;
+      clrErr(trx, trxEr); clrErr(snd, sndEr);
       var t = trx.value.trim();
-      if (t.length < 6) { toast('সঠিক ট্রানজেকশন আইডি লিখুন'); trx.focus(); return; }
-      if (!/^(\+?88)?01\d{9}$/.test(snd.value.trim())) { toast('যে নম্বর থেকে টাকা পাঠিয়েছেন সেটা লিখুন'); snd.focus(); return; }
+      if (t.length < 6) { setErr(trx, trxEr, 'সঠিক ট্রানজেকশন আইডি লিখুন'); trx.focus(); return; }
+      if (!/^(\+?88)?01\d{9}$/.test(snd.value.trim())) { setErr(snd, sndEr, 'যে নম্বর থেকে টাকা পাঠিয়েছেন সেটা লিখুন (01XXXXXXXXX)'); snd.focus(); return; }
       busy = true; go.disabled = true; go.textContent = 'অপেক্ষা করুন...';
       api('/api/pay/submit', { amount: amount, method: m.id, trxid: t, sender: snd.value.trim() })
         .then(function (j) { busy = false; stepDone(j && j.auto); loadWallet(); })
-        .catch(function (e) { busy = false; go.disabled = false; go.textContent = 'ভেরিফাই'; toast(e.message); });
+        .catch(function (e) {
+          busy = false; go.disabled = false; go.textContent = 'ভেরিফাই';
+          var msg = String(e.message || '');
+          if (/আগে (জমা|ব্যবহার|রিডিম)/.test(msg)) { setErr(trx, trxEr, 'এই ট্রানজেকশন আইডি আগেই রিডিম হয়ে গেছে (Already redeemed)'); trx.focus(); }
+          else if (/ট্রানজেকশন আইডি/.test(msg)) { setErr(trx, trxEr, msg); trx.focus(); }
+          else if (/নম্বর/.test(msg) && /পাঠানো|সঠিক/.test(msg)) { setErr(snd, sndEr, msg); snd.focus(); }
+          else toast(msg);
+        });
     };
     var back = el('button', 'py-bk2', '← মেথড বদলান'); back.type = 'button'; back.onclick = function () { stepMethod(amount); };
-    sh.appendChild(trx); sh.appendChild(snd); sh.appendChild(go); sh.appendChild(back);
+    sh.appendChild(trx); sh.appendChild(trxEr); sh.appendChild(snd); sh.appendChild(sndEr); sh.appendChild(go); sh.appendChild(back);
   }
 
   function stepDone(auto) {
