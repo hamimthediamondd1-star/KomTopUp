@@ -814,13 +814,15 @@ async function handlePlayer(req, res) {
 // ---------- অ্যাডমিন Telegram নোটিফিকেশন (Render Environment: TG_BOT_TOKEN, TG_CHAT_ID) ----------
 const TG_TOKEN = String(process.env.TG_BOT_TOKEN || process.env['TG-BOT-TOKEN'] || '').trim();
 const TG_CHAT = String(process.env.TG_CHAT_ID || process.env['TG-CHAT-ID'] || '').trim();
-function notifyTg(text) {
+function notifyTg(text, buttons) {
   if (!TG_TOKEN || !TG_CHAT) return;
   try {
+    const payload = { chat_id: TG_CHAT, text: String(text).slice(0, 900), disable_web_page_preview: true };
+    if (buttons && buttons.length) payload.reply_markup = { inline_keyboard: buttons };
     fetch('https://api.telegram.org/bot' + TG_TOKEN + '/sendMessage', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ chat_id: TG_CHAT, text: String(text).slice(0, 900), disable_web_page_preview: true }),
+      body: JSON.stringify(payload),
       signal: AbortSignal.timeout(8000)
     }).catch(function () {});
   } catch (e) {}
@@ -879,6 +881,7 @@ async function handleApi(req, res, pathname) {
   try {
     if (req.method === 'GET' && pathname === '/api/player') return await handlePlayer(req, res);
     if (pathname === '/api/sms-hook') return await handleSms(req, res);
+    if (pathname === '/api/tg-hook') return await handleTgHook(req, res);
     if (req.method === 'GET' && pathname === '/api/latest-orders') return await handleLatestOrders(req, res);
     if (req.method === 'GET' && pathname === '/api/stock') return await handleStock(req, res);
     if (['/api/wallet', '/api/pay/info', '/api/pay/submit', '/api/order', '/api/orders'].indexOf(pathname) !== -1) return await handlePay(req, res, pathname);
@@ -1184,6 +1187,82 @@ async function creditWallet(c, p) {
     [p.user_sub, p.email, p.name, p.amount]);
 }
 
+
+// ---------- Telegram ✅/❌ বাটন (webhook) ----------
+// Render Environment: TG_WEBHOOK_SECRET (১২+ অক্ষর, শুধু A-Z a-z 0-9 _ -), ঐচ্ছিক: TG_ADMIN_IDS (কমা দিয়ে Telegram user id; না দিলে TG_CHAT_ID)
+const TG_SECRET = String(process.env.TG_WEBHOOK_SECRET || '').trim();
+const TG_ADMINS = String(process.env.TG_ADMIN_IDS || TG_CHAT).split(',').map(function (x) { return x.trim(); }).filter(Boolean);
+function tgApi(method, body) {
+  return fetch('https://api.telegram.org/bot' + TG_TOKEN + '/' + method, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body), signal: AbortSignal.timeout(8000)
+  }).catch(function () {});
+}
+async function tgDecide(kind, action, id) {
+  const c = await pool.connect();
+  try {
+    await c.query('BEGIN');
+    if (kind === 'p') {
+      if (action === 'r') {
+        const r = await c.query("UPDATE payments SET status='rejected', decided_at=now() WHERE id=$1 AND status='pending'", [id]);
+        if (!r.rowCount) { await c.query('ROLLBACK'); return 'এটা আগেই প্রসেস হয়ে গেছে'; }
+        await c.query('COMMIT'); return '❌ পেমেন্ট Reject হয়েছে';
+      }
+      const r = await c.query("UPDATE payments SET status='approved', decided_at=now() WHERE id=$1 AND status='pending' RETURNING user_sub, email, name, amount", [id]);
+      if (!r.rowCount) { await c.query('ROLLBACK'); return 'এটা আগেই প্রসেস হয়ে গেছে'; }
+      await creditWallet(c, r.rows[0]);
+      await c.query('COMMIT'); return '✅ Approved — ওয়ালেটে ৳' + Number(r.rows[0].amount) + ' যোগ হয়েছে';
+    }
+    if (action === 'c') {
+      const r = await c.query("UPDATE orders SET status='completed', done_at=now() WHERE id=$1 AND status='pending'", [id]);
+      if (!r.rowCount) { await c.query('ROLLBACK'); return 'এটা আগেই প্রসেস হয়ে গেছে'; }
+      await c.query('COMMIT'); return '✅ অর্ডার Completed';
+    }
+    const r = await c.query("UPDATE orders SET status='cancelled', done_at=now() WHERE id=$1 AND status='pending' RETURNING user_sub, email, name, price", [id]);
+    if (!r.rowCount) { await c.query('ROLLBACK'); return 'এটা আগেই প্রসেস হয়ে গেছে'; }
+    const o = r.rows[0];
+    await creditWallet(c, { user_sub: o.user_sub, email: o.email, name: o.name, amount: o.price });
+    await c.query("UPDATE vouchers SET status='free', order_id=NULL WHERE order_id=$1 AND status='reserved'", [id]);
+    await c.query('COMMIT'); return '❌ অর্ডার Cancel — টাকা ফেরত গেছে';
+  } catch (e) {
+    try { await c.query('ROLLBACK'); } catch (_) {}
+    console.log('tgDecide error:', e && e.message);
+    return 'সমস্যা হয়েছে, admin প্যানেল থেকে করুন';
+  } finally { c.release(); }
+}
+async function handleTgHook(req, res) {
+  if (req.method !== 'POST') return sendJson(res, 405, { error: 'POST only' });
+  if (!pool || !TG_TOKEN || TG_SECRET.length < 12) return sendJson(res, 503, { error: 'not configured' });
+  if (!safeEq(req.headers['x-telegram-bot-api-secret-token'] || '', TG_SECRET)) {
+    await new Promise(function (r) { setTimeout(r, 400); });
+    return sendJson(res, 401, { error: 'unauthorized' });
+  }
+  let u;
+  try { u = await readJson(req, 32 * 1024); } catch (e) { return sendJson(res, 200, { ok: true }); }
+  sendJson(res, 200, { ok: true });
+  const cq = u && u.callback_query;
+  if (!cq || !cq.data || !cq.message) return;
+  if (TG_ADMINS.indexOf(String(cq.from && cq.from.id)) === -1) {
+    return void tgApi('answerCallbackQuery', { callback_query_id: cq.id, text: 'অনুমতি নেই', show_alert: true });
+  }
+  const m = /^([po]):([acrx]):(\d{1,12})$/.exec(cq.data);
+  if (!m) return void tgApi('answerCallbackQuery', { callback_query_id: cq.id });
+  await dbReady();
+  const result = await tgDecide(m[1], m[2], Number(m[3]));
+  tgApi('answerCallbackQuery', { callback_query_id: cq.id, text: result });
+  tgApi('editMessageText', {
+    chat_id: cq.message.chat.id, message_id: cq.message.message_id,
+    text: String((cq.message.text || '') + '\n\n' + result).slice(0, 4000), disable_web_page_preview: true
+  });
+}
+function setupTgWebhook() {
+  const base = (process.env.PUBLIC_URL || process.env.RENDER_EXTERNAL_URL || '').trim().replace(/\/+$/, '');
+  if (!TG_TOKEN || TG_SECRET.length < 12 || !base) return;
+  if (!/^[A-Za-z0-9_-]+$/.test(TG_SECRET)) { console.log('⚠️  TG_WEBHOOK_SECRET এ শুধু A-Z a-z 0-9 _ - চলবে'); return; }
+  tgApi('setWebhook', { url: base + '/api/tg-hook', secret_token: TG_SECRET, allowed_updates: ['callback_query'], drop_pending_updates: false })
+    .then(function () { console.log('Telegram বাটন চালু (webhook)'); });
+}
+
 // ---------- অটো টপআপ (UniPin ভাউচার → fftopup API) ----------
 // Render Environment: TOPUP_API_KEY (আবশ্যক), TOPUP_AUTO_PRODUCTS (ডিফল্ট: uid — কমা দিয়ে যেমন: uid,wm,wl,lu), TOPUP_API_URL (ঐচ্ছিক)
 const TOPUP_URL = String(process.env.TOPUP_API_URL || 'https://fftopup.emonaxc.com/api/topup-instant').trim();
@@ -1391,7 +1470,8 @@ async function handlePay(req, res, pathname) {
         throw e;
       }
       const auto = await autoApprove(trxid);
-      if (!auto) notifyTg('💳 পেমেন্ট যাচাই বাকি #' + id + '\n' + amount + '৳ · ' + method + '\nTrxID: ' + trxid + (sender ? '\nনম্বর: ' + sender : '') + '\nকাস্টমার: ' + (u.name || u.email));
+      if (!auto) notifyTg('💳 পেমেন্ট যাচাই বাকি #' + id + '\n' + amount + '৳ · ' + method + '\nTrxID: ' + trxid + (sender ? '\nনম্বর: ' + sender : '') + '\nকাস্টমার: ' + (u.name || u.email),
+        [[{ text: '✅ Approve', callback_data: 'p:a:' + id }, { text: '❌ Reject', callback_data: 'p:r:' + id }]]);
       return sendJson(res, 200, { ok: true, id: id, auto: auto });
     }
 
@@ -1430,7 +1510,8 @@ async function handlePay(req, res, pathname) {
         }
         if (!vOk) { await c.query('ROLLBACK'); return sendJson(res, 400, { error: 'এই প্যাকেজের স্টক এখন শেষ। কিছুক্ষণ পর চেষ্টা করুন।' }); }
         await c.query('COMMIT');
-        notifyTg('🛒 নতুন অর্ডার #' + Number(o.rows[0].id) + '\n' + productTitle(key) + ' · ' + pkg.label + '\nদাম: ' + price + '৳\nUID: ' + uid + '\nকাস্টমার: ' + (u.name || u.email) + (voucherBacked ? '\n🎟 ভাউচার প্রস্তুত (admin এ দেখুন)' : ''));
+        notifyTg('🛒 নতুন অর্ডার #' + Number(o.rows[0].id) + '\n' + productTitle(key) + ' · ' + pkg.label + '\nদাম: ' + price + '৳\nUID: ' + uid + '\nকাস্টমার: ' + (u.name || u.email) + (voucherBacked ? '\n🎟 ভাউচার প্রস্তুত (admin এ দেখুন)' : ''),
+        [[{ text: '✅ Complete', callback_data: 'o:c:' + Number(o.rows[0].id) }, { text: '❌ Cancel + Refund', callback_data: 'o:x:' + Number(o.rows[0].id) }]]);
         if (voucherBacked) { const newId = Number(o.rows[0].id); setImmediate(function () { autoFulfill(newId, key).catch(function () {}); }); }
         return sendJson(res, 200, { ok: true, id: Number(o.rows[0].id), balance: Number(w.rows[0].balance) });
       } catch (e) {
@@ -1778,6 +1859,7 @@ function serveFile(filePath, res, cache) {
 
 server.listen(PORT, '0.0.0.0', () => {
   console.log(`Server running on port ${PORT}`);
+  setupTgWebhook();
   if (!ADMIN_PASSWORD) console.log('⚠️  FFX-PASS সেট করা নেই — /admin লগইন বন্ধ থাকবে');
   if (!USE_GH && !process.env.DATA_DIR) console.log('⚠️  FFX-G বা DATA_DIR সেট নেই — Render এ restart/deploy হলে আপলোড ও সেটিংস মুছে যাবে');
   if (pool && SMS_SECRET.length >= 12) console.log('SMS অটো ভেরিফাই চালু — বিশ্বস্ত প্রেরক: ' + SMS_SENDERS.join(', ') + ' | অটো Approve সীমা: ৳' + AUTO_MAX);
