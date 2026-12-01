@@ -1203,6 +1203,12 @@ async function tgDecide(kind, action, id) {
   try {
     await c.query('BEGIN');
     if (kind === 'p') {
+      if (action === 'f') {
+        const r = await c.query("UPDATE payments SET status='approved', decided_at=now() WHERE id=$1 AND status='rejected' RETURNING user_sub, email, name, amount", [id]);
+        if (!r.rowCount) { await c.query('ROLLBACK'); return 'এটা আগেই প্রসেস হয়ে গেছে'; }
+        await creditWallet(c, r.rows[0]);
+        await c.query('COMMIT'); return '✅ Approved (দেরিতে) — ওয়ালেটে ৳' + Number(r.rows[0].amount) + ' যোগ হয়েছে';
+      }
       if (action === 'r') {
         const r = await c.query("UPDATE payments SET status='rejected', decided_at=now() WHERE id=$1 AND status='pending'", [id]);
         if (!r.rowCount) { await c.query('ROLLBACK'); return 'এটা আগেই প্রসেস হয়ে গেছে'; }
@@ -1245,7 +1251,7 @@ async function handleTgHook(req, res) {
   if (TG_ADMINS.indexOf(String(cq.from && cq.from.id)) === -1) {
     return void tgApi('answerCallbackQuery', { callback_query_id: cq.id, text: 'অনুমতি নেই', show_alert: true });
   }
-  const m = /^([po]):([acrx]):(\d{1,12})$/.exec(cq.data);
+  const m = /^([po]):([acrxf]):(\d{1,12})$/.exec(cq.data);
   if (!m) return void tgApi('answerCallbackQuery', { callback_query_id: cq.id });
   await dbReady();
   const result = await tgDecide(m[1], m[2], Number(m[3]));
@@ -1261,6 +1267,33 @@ function setupTgWebhook() {
   if (!/^[A-Za-z0-9_-]+$/.test(TG_SECRET)) { console.log('⚠️  TG_WEBHOOK_SECRET এ শুধু A-Z a-z 0-9 _ - চলবে'); return; }
   tgApi('setWebhook', { url: base + '/api/tg-hook', secret_token: TG_SECRET, allowed_updates: ['callback_query'], drop_pending_updates: false })
     .then(function () { console.log('Telegram বাটন চালু (webhook)'); });
+}
+
+
+// ---------- ভুয়া/উল্টাপাল্টা ট্রানজেকশন অটো Reject ----------
+// SMS পরে আসতে পারে, তাই সাবমিট করার সাথে সাথে না — PAY_EXPIRE_MIN মিনিটের মধ্যে মিলে না গেলে (এই TrxID এর কোনো SMS-ই আসেনি) নিজে Reject।
+// SMS এসেছে কিন্তু পরিমাণ/নম্বর মেলেনি — এমন পেমেন্ট Reject হয় না, অ্যাডমিন দেখবেন। বন্ধ করতে PAY_EXPIRE_MIN=0।
+// সত্যিকারের পেমেন্ট ভুলে Reject হলে Telegram এর "↩ তবু Approve" বাটনে ফেরানো যাবে।
+const PAY_EXPIRE_MIN = (function () { const n = parseInt(process.env.PAY_EXPIRE_MIN, 10); return Number.isFinite(n) ? Math.max(0, n) : 30; })();
+async function expireUnmatchedPayments() {
+  if (!pool || !PAY_EXPIRE_MIN) return;
+  try {
+    await dbReady();
+    const r = await pool.query(
+      "UPDATE payments p SET status='rejected', decided_at=now() " +
+      "WHERE p.status='pending' AND p.created_at < now() - make_interval(mins => $1::int) " +
+      "AND NOT EXISTS (SELECT 1 FROM sms_in s WHERE upper(s.trxid)=upper(p.trxid) AND s.ok=true) " +
+      "RETURNING p.id, p.amount, p.method, p.trxid, p.name, p.email", [PAY_EXPIRE_MIN]);
+    r.rows.forEach(function (p) {
+      notifyTg('⏱ অটো Reject #' + Number(p.id) + ' (' + PAY_EXPIRE_MIN + ' মিনিটে SMS আসেনি)\n' + Number(p.amount) + '৳ · ' + p.method + '\nTrxID: ' + p.trxid + '\nকাস্টমার: ' + (p.name || p.email) + '\nআসল পেমেন্ট হলে নিচের বাটনে ফেরান।',
+        [[{ text: '↩ তবু Approve', callback_data: 'p:f:' + Number(p.id) }]]);
+    });
+  } catch (e) { console.log('expire error:', e && e.message); }
+}
+function startPayExpiry() {
+  if (!pool || !PAY_EXPIRE_MIN) return;
+  setInterval(expireUnmatchedPayments, 60 * 1000).unref();
+  console.log('অটো Reject চালু — ' + PAY_EXPIRE_MIN + ' মিনিটে SMS না এলে');
 }
 
 // ---------- অটো টপআপ (UniPin ভাউচার → fftopup API) ----------
@@ -1951,6 +1984,7 @@ function serveFile(filePath, res, cache) {
 server.listen(PORT, '0.0.0.0', () => {
   console.log(`Server running on port ${PORT}`);
   setupTgWebhook();
+  startPayExpiry();
   if (!ADMIN_PASSWORD) console.log('⚠️  FFX-PASS সেট করা নেই — /admin লগইন বন্ধ থাকবে');
   if (!USE_GH && !process.env.DATA_DIR) console.log('⚠️  FFX-G বা DATA_DIR সেট নেই — Render এ restart/deploy হলে আপলোড ও সেটিংস মুছে যাবে');
   if (pool && SMS_SECRET.length >= 12) console.log('SMS অটো ভেরিফাই চালু — বিশ্বস্ত প্রেরক: ' + SMS_SENDERS.join(', ') + ' | অটো Approve সীমা: ৳' + AUTO_MAX);
