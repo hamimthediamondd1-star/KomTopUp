@@ -1,0 +1,332 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>Admin – Kom TopUp</title>
+<style>
+:root{--bg:#f9fafb;--card:#fff;--bd:#e5e7eb;--tx:#111827;--mu:#6b7280;--pr:#d97706;--prh:#b45309;--prl:#fef3c7;--ok:#15803d;--okl:#dcfce7;--er:#dc2626;--erl:#fee2e2;--wa:#b45309;--wal:#fef3c7;--in:#1d4ed8;--inl:#dbeafe;--gr:#4b5563;--grl:#f3f4f6}
+*{box-sizing:border-box}
+body{margin:0;font:14px/1.5 Inter,"Noto Sans Bengali",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--tx)}
+button,input,select,textarea{font:inherit;color:inherit}
+.hidden{display:none!important}
+.i{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:none}
+#login{min-height:100vh;display:grid;place-items:center;padding:16px}
+.lg{background:var(--card);border:1px solid var(--bd);border-radius:14px;padding:28px;width:100%;max-width:380px;box-shadow:0 1px 3px rgba(0,0,0,.08)}
+.lg h1{margin:0 0 4px;font-size:22px}.lg p{margin:0 0 18px;color:var(--mu)}
+.lb{display:block;font-weight:600;margin:12px 0 4px}
+.inp{width:100%;padding:8px 12px;border:1px solid #d1d5db;border-radius:8px;background:#fff;outline:0}
+.inp:focus{border-color:var(--pr);box-shadow:0 0 0 2px var(--prl)}
+textarea.inp{min-height:150px;resize:vertical;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:13px}
+.err{color:var(--er);min-height:20px;margin-top:8px;font-size:13px}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;background:var(--pr);color:#fff;border:0;border-radius:8px;padding:8px 14px;font-weight:600;cursor:pointer}
+.btn:hover{background:var(--prh)}.btn:disabled{opacity:.6;cursor:default}
+.btn.blk{width:100%;margin-top:16px;padding:10px}
+.btn.gh{background:#fff;color:var(--tx);border:1px solid #d1d5db}.btn.gh:hover{background:var(--grl)}
+.btn.dg{background:var(--er)}.btn.dg:hover{background:#b91c1c}
+.side{position:fixed;left:0;top:0;bottom:0;width:248px;background:#fff;border-right:1px solid var(--bd);overflow:auto;padding:16px 14px;z-index:30;transition:transform .2s}
+.brand{font-size:19px;font-weight:700;padding:4px 8px 16px}
+.grp{margin:14px 0 4px;padding:0 8px;font-size:12px;font-weight:700;color:var(--mu)}
+.side a{display:flex;align-items:center;gap:10px;padding:8px;border-radius:8px;color:#374151;text-decoration:none;font-weight:500;margin:1px 0}
+.side a:hover{background:var(--grl)}
+.side a.act{background:var(--prl);color:var(--pr)}
+.side .n{margin-left:auto;background:var(--pr);color:#fff;font-size:11px;font-weight:700;min-width:18px;height:18px;border-radius:9px;display:grid;place-items:center;padding:0 5px}
+.top{position:sticky;top:0;z-index:20;background:rgba(249,250,251,.92);backdrop-filter:blur(6px);display:flex;align-items:center;gap:10px;padding:10px 24px;margin-left:248px}
+.top .sp{flex:1}
+.ib{background:#fff;border:1px solid var(--bd);border-radius:8px;width:36px;height:36px;display:grid;place-items:center;cursor:pointer}
+#mb{display:none}
+main{margin-left:248px;padding:8px 24px 48px;max-width:1240px}
+.bc{color:var(--mu);font-size:13px}
+h1.t{font-size:24px;margin:2px 0 18px}
+.grid{display:grid;grid-template-columns:repeat(4,1fr);gap:14px}
+.stat{background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:14px 16px;box-shadow:0 1px 2px rgba(0,0,0,.04)}
+.stat span{color:var(--mu);font-size:13px}.stat b{display:block;font-size:22px;margin-top:2px}
+.stat small{color:var(--mu);font-size:11px}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:12px;margin:16px 0;box-shadow:0 1px 2px rgba(0,0,0,.04);overflow:hidden}
+.card>h2{margin:0;padding:14px 16px 4px;font-size:16px}
+.sum{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;padding:10px 16px 14px}
+.sum div span{display:block;color:var(--mu);font-size:12px}.sum div b{font-size:16px}
+.tool{padding:12px 16px;display:flex;gap:10px;justify-content:flex-end}
+.tool .inp{max-width:260px}
+.tabs{display:flex;gap:4px;margin:0 0 14px;flex-wrap:wrap}
+.tabs button{background:transparent;border:0;padding:6px 12px;border-radius:8px;font-weight:600;color:var(--mu);cursor:pointer}
+.tabs button.on{background:var(--prl);color:var(--pr)}
+.tw{overflow-x:auto}
+table{width:100%;border-collapse:collapse;white-space:nowrap}
+th{text-align:left;font-size:13px;font-weight:600;padding:10px 16px;background:#f9fafb;border-top:1px solid var(--bd);border-bottom:1px solid var(--bd)}
+td{padding:10px 16px;border-bottom:1px solid #f1f2f4;vertical-align:middle}
+tr:last-child td{border-bottom:0}
+td small{display:block;color:var(--mu);font-size:12px}
+tr.low td:first-child{box-shadow:inset 3px 0 0 var(--er)}
+td.ac{text-align:right}
+td.ac button{background:none;border:0;cursor:pointer;font-weight:600;font-size:13px;padding:2px 6px;color:var(--pr);display:inline-flex;align-items:center;gap:4px}
+td.ac button.d{color:var(--er)}td.ac button.g{color:var(--ok)}
+.bd{display:inline-block;padding:1px 9px;border-radius:6px;font-size:12px;font-weight:600}
+.bd.ok{background:var(--okl);color:var(--ok)}.bd.wa{background:var(--wal);color:var(--wa)}.bd.er{background:var(--erl);color:var(--er)}.bd.in{background:var(--inl);color:var(--in)}.bd.gr{background:var(--grl);color:var(--gr)}
+.sw{width:36px;height:20px;border-radius:99px;background:#d1d5db;position:relative;border:0;cursor:pointer;padding:0}
+.sw::after{content:"";position:absolute;top:2px;left:2px;width:16px;height:16px;border-radius:50%;background:#fff;transition:left .15s}
+.sw.on{background:var(--pr)}.sw.on::after{left:18px}
+.empty,.ld{padding:36px 16px;text-align:center;color:var(--mu)}
+.mk{position:fixed;inset:0;background:rgba(17,24,39,.5);display:grid;place-items:center;padding:16px;z-index:50}
+.md{background:#fff;border-radius:14px;width:100%;max-width:520px;max-height:92vh;overflow:auto;padding:20px}
+.md h3{margin:0 0 10px;font-size:17px}
+.kv{display:grid;grid-template-columns:130px 1fr;gap:6px 10px;margin:8px 0}.kv span{color:var(--mu)}.kv b{font-weight:600;word-break:break-all}
+.row{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}
+.mini{width:100%;font-size:13px;margin-top:8px}.mini td,.mini th{padding:6px 8px}
+#toast{position:fixed;right:16px;top:16px;background:#111827;color:#fff;padding:10px 16px;border-radius:10px;z-index:80;opacity:0;pointer-events:none;transition:opacity .2s}
+#toast.show{opacity:1}#toast.bad{background:var(--er)}
+@media(max-width:1000px){.grid{grid-template-columns:repeat(2,1fr)}}
+@media(max-width:860px){.side{transform:translateX(-100%)}.side.open{transform:none;box-shadow:0 0 40px rgba(0,0,0,.25)}.top,main{margin-left:0}.top{padding:10px 14px}main{padding:8px 14px 40px}#mb{display:grid}.sum{grid-template-columns:1fr}}
+:focus-visible{outline:2px solid var(--pr);outline-offset:2px}
+</style>
+</head>
+<body>
+<div id="login">
+  <form class="lg" id="lf" autocomplete="off">
+    <h1>Kom TopUp</h1><p>Sign in to the admin panel</p>
+    <label class="lb" for="pw">Password</label>
+    <input class="inp" id="pw" type="password" autocomplete="current-password" autofocus>
+    <div class="err" id="le"></div>
+    <button class="btn blk" id="lb" type="submit">Sign in</button>
+  </form>
+</div>
+<div id="app" class="hidden">
+  <aside class="side" id="side"></aside>
+  <header class="top">
+    <button class="ib" id="mb" type="button" aria-label="Menu"></button>
+    <div class="sp"></div>
+    <button class="btn gh" id="lo" type="button">Sign out</button>
+  </header>
+  <main id="view"></main>
+</div>
+<div id="toast"></div>
+<script>
+(function(){
+var KEY='ffx_admin_token',token=null,$=function(s,r){return(r||document).querySelector(s)};
+try{var o=JSON.parse(localStorage.getItem(KEY)||'null');if(o&&o.e>Date.now())token=o.t}catch(e){}
+var esc=function(v){return String(v==null?'':v).replace(/[&<>"']/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})};
+var money=function(n){return '৳ '+Number(n||0).toLocaleString('en-US',{maximumFractionDigits:2})};
+var fmt=function(d){return d?new Date(d).toLocaleString('en-GB',{day:'2-digit',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'}):'-'};
+var isToday=function(d){return d&&new Date(d).toDateString()===new Date().toDateString()};
+var P={home:'M3 11l9-8 9 8M5 10v10h5v-6h4v6h5V10',cart:'M3 4h2l2 12h11l2-8H6M9 20v.01M17 20v.01',users:'M16 20v-2a4 4 0 0 0-4-4H7a4 4 0 0 0-4 4v2M9.5 10a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7M21 20v-2a4 4 0 0 0-3-3.9M16 3.1a3.5 3.5 0 0 1 0 6.8',tag:'M3 12V4h8l10 10-8 8zM7.5 8v.01',wal:'M3 7a2 2 0 0 1 2-2h13v3M3 7v11a2 2 0 0 0 2 2h14V9H5a2 2 0 0 1-2-2zM16 14.5v.01',chat:'M4 5h16v11H9l-5 4zM8 9h8M8 12h5',cog:'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6M19 12l2-1-1.5-2.6-2.2.6a7 7 0 0 0-1.6-.9L15 6h-3l-.7 2.1a7 7 0 0 0-1.6.9l-2.2-.6L5.9 11 8 12a7 7 0 0 0 0 1.8l-2 1 1.5 2.6 2.2-.6c.5.4 1 .7 1.6.9L12 20h3l.7-2.1c.6-.2 1.1-.5 1.6-.9l2.2.6 1.5-2.6-2-1a7 7 0 0 0-.2-1.9',edit:'M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16zM13.5 6.5l4 4',trash:'M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3',eye:'M2 12s3.5-7 10 -7 10 7 10 7-3.5 7-10 7S2 12 2 12zM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6',ok:'M5 12l5 5L20 7',x:'M6 6l12 12M18 6L6 18',plus:'M12 5v14M5 12h14',menu:'M4 7h16M4 12h16M4 17h16'};
+var I=function(n){return '<svg class="i" viewBox="0 0 24 24"><path d="'+P[n]+'"/></svg>'};
+var toastT;function toast(m,bad){var t=$('#toast');t.textContent=m;t.className='show'+(bad?' bad':'');clearTimeout(toastT);toastT=setTimeout(function(){t.className=''},2800)}
+
+async function api(p,b){
+  var opt={method:b===undefined?'GET':'POST',headers:{}};
+  if(token)opt.headers.Authorization='Bearer '+token;
+  if(b!==undefined){opt.headers['Content-Type']='application/json';opt.body=JSON.stringify(b)}
+  var r=await fetch(p,opt),j={};try{j=await r.json()}catch(e){}
+  if(r.status===401&&token){signOut(true);throw new Error('Session expired. Sign in again.')}
+  if(!r.ok)throw new Error(j.error||'Request failed ('+r.status+')');
+  return j;
+}
+
+/* ---------- login ---------- */
+$('#lf').onsubmit=async function(e){
+  e.preventDefault();var b=$('#lb'),er=$('#le'),pw=$('#pw').value;er.textContent='';
+  if(!pw){er.textContent='Enter your password.';return}
+  b.disabled=true;
+  try{var j=await api('/api/admin/login',{password:pw});token=j.token;
+    try{localStorage.setItem(KEY,JSON.stringify({t:j.token,e:j.expires}))}catch(x){}
+    $('#pw').value='';boot();
+  }catch(x){er.textContent=x.message}
+  b.disabled=false;
+};
+function signOut(silent){
+  if(!silent&&token){fetch('/api/admin/logout',{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:'{}'}).catch(function(){})}
+  token=null;try{localStorage.removeItem(KEY)}catch(e){}
+  $('#app').classList.add('hidden');$('#login').classList.remove('hidden');
+}
+$('#lo').onclick=function(){signOut()};
+$('#mb').innerHTML=I('menu');$('#mb').onclick=function(){$('#side').classList.toggle('open')};
+
+/* ---------- shell ---------- */
+var GROUPS=[[null,[['Dashboard','dashboard','home'],['Orders','orders','cart'],['Users','users','users']]],['Products',[['Auto Vouchers','vouchers','tag']]],['Payments',[['Deposits','deposits','wal'],['SMS Log','sms','chat']]],['Frontend',[['Site Settings','/admin/site','cog']]]];
+function drawSide(){
+  $('#side').innerHTML='<div class="brand">Kom TopUp</div>'+GROUPS.map(function(g){
+    return (g[0]?'<div class="grp">'+g[0]+'</div>':'')+g[1].map(function(l){
+      var ext=l[1].charAt(0)==='/';
+      return '<a href="'+(ext?l[1]:'#'+l[1])+'"'+(ext?'':' data-r="'+l[1]+'"')+'>'+I(l[2])+'<span>'+l[0]+'</span>'+(l[1]==='orders'?'<em class="n hidden" id="nb" style="font-style:normal"></em>':'')+'</a>';
+    }).join('');
+  }).join('');
+}
+function setBadge(n){var b=$('#nb');if(!b)return;b.textContent=n;b.classList.toggle('hidden',!n)}
+var view=$('#view');
+var head=function(t){return '<div class="bc">'+esc(t)+'</div><h1 class="t">'+esc(t)+'</h1>'};
+var stat=function(l,v,s){return '<div class="stat"><span>'+l+'</span><b>'+v+'</b>'+(s?'<small>'+s+'</small>':'')+'</div>'};
+function table(cols,rows,cls){
+  if(!rows.length)return '<div class="empty">No records found</div>';
+  return '<table'+(cls?' class="'+cls+'"':'')+'><thead><tr>'+cols.map(function(c){return '<th>'+c+'</th>'}).join('')+'</tr></thead><tbody>'+rows.map(function(r){
+    var low=r.low;var c=r.c||r;
+    return '<tr'+(low?' class="low"':'')+'>'+c.map(function(x,i){return '<td'+(i===c.length-1&&cols[i]===''?' class="ac"':'')+'>'+x+'</td>'}).join('')+'</tr>';
+  }).join('')+'</tbody></table>';
+}
+var ST={pending:['wa','Pending'],completed:['ok','Completed'],cancelled:['er','Cancelled'],approved:['ok','Approved'],rejected:['er','Rejected']};
+var badge=function(s){var x=ST[s]||['gr',s];return '<span class="bd '+x[0]+'">'+esc(x[1])+'</span>'};
+function modal(html){
+  var m=document.createElement('div');m.className='mk';m.innerHTML='<div class="md" role="dialog" aria-modal="true">'+html+'</div>';
+  m.addEventListener('mousedown',function(e){if(e.target===m)m.remove()});
+  m.close=function(){m.remove()};document.body.appendChild(m);return m;
+}
+async function act(btn,fn,ok){
+  if(btn)btn.disabled=true;
+  try{await fn();if(ok)toast(ok)}catch(e){toast(e.message,true)}
+  if(btn)btn.disabled=false;
+}
+function tabsBar(el,tabs,cur,cb){
+  el.innerHTML=tabs.map(function(t){return '<button type="button" class="'+(t[0]===cur?'on':'')+'" data-t="'+t[0]+'">'+t[1]+'</button>'}).join('');
+  el.onclick=function(e){var b=e.target.closest('button');if(b)cb(b.dataset.t)};
+}
+
+/* ---------- dashboard ---------- */
+async function pgDash(){
+  var r=await Promise.all([api('/api/admin/wallets'),api('/api/admin/orders?status=all'),api('/api/admin/payments?status=all'),api('/api/admin/vouchers')]);
+  var w=r[0],O=r[1].orders,D=r[2].payments,V=r[3].packages.filter(function(p){return p.tracked});
+  var pend=O.filter(function(o){return o.status==='pending'}).length;setBadge(pend);
+  var done=O.filter(function(o){return o.status==='completed'});
+  var sumP=function(a){return a.reduce(function(s,o){return s+o.price},0)};
+  var pd=D.filter(function(p){return p.status==='pending'}).length;
+  var stockVal=V.reduce(function(s,p){return s+p.free*p.price},0),free=V.reduce(function(s,p){return s+p.free},0);
+  view.innerHTML=head('Dashboard')+'<div class="grid">'+
+    stat('Total Users',w.count)+stat('Wallet Balance (all users)',money(w.total))+stat('Blocked Users',w.blockedCount)+stat('Pending Deposits',pd)+
+    stat('Today Orders',O.filter(function(o){return isToday(o.at)}).length)+stat('Total Orders',O.length,'Latest 100 orders')+stat('Pending Orders',pend)+stat('Completed Sales',money(sumP(done)),'Latest 100 orders')+
+    '</div><div class="card"><h2>Vouchers Stock</h2><div class="sum"><div><span>Free codes</span><b>'+free+'</b></div><div><span>Stock value</span><b>'+money(stockVal)+'</b></div><div><span>Packages tracked</span><b>'+V.length+'</b></div></div><div class="tw">'+
+    table(['Product','Variation','Price','Stock'],V.map(function(p){var x=[esc(p.ptitle),esc(p.label||p.name),money(p.price),'<span class="bd '+(p.free?'ok':'er')+'">'+p.free+'</span>'];return{c:x,low:!p.free}}))+
+    '</div></div><div class="card"><h2>Latest Orders</h2><div class="tw">'+
+    table(['ID','User','Product','Amount','Status','Date'],O.slice(0,10).map(function(o){return['#'+o.id,esc(o.name),esc(o.title)+'<small>'+esc(o.label)+'</small>',money(o.price),badge(o.status),fmt(o.at)]}))+'</div></div>';
+}
+
+/* ---------- orders ---------- */
+async function pgOrders(){
+  var d=await api('/api/admin/orders?status=all'),L=d.orders,tab='all',q='';
+  setBadge(L.filter(function(o){return o.status==='pending'}).length);
+  view.innerHTML=head('Orders')+'<div class="tabs" id="tb"></div><div class="card"><div class="tool"><input class="inp" id="q" placeholder="Search ID, user, UID, product"></div><div class="tw" id="tl"></div></div>';
+  var tabs=[['all','All'],['pending','Pending'],['completed','Completed'],['cancelled','Cancelled']];
+  function draw(){
+    tabsBar($('#tb'),tabs,tab,function(t){tab=t;draw()});
+    var rows=L.filter(function(o){return(tab==='all'||o.status===tab)&&(!q||[o.id,o.name,o.email,o.uid,o.title,o.label].join(' ').toLowerCase().indexOf(q)>-1)});
+    $('#tl').innerHTML=table(['ID','User','Product','Amount','Player UID','Status','Date',''],rows.map(function(o){
+      return['#'+o.id,esc(o.name)+'<small>'+esc(o.email)+'</small>',esc(o.title)+'<small>'+esc(o.label)+'</small>',money(o.price),esc(o.uid),badge(o.status),fmt(o.at),
+        '<button data-a="view" data-id="'+o.id+'">'+I('eye')+'View</button>'+(o.status==='pending'?'<button class="g" data-a="complete" data-id="'+o.id+'">'+I('ok')+'Complete</button><button class="d" data-a="cancel" data-id="'+o.id+'">'+I('x')+'Cancel</button>':'')];
+    }));
+  }
+  $('#q').oninput=function(){q=this.value.trim().toLowerCase();draw()};
+  $('#tl').onclick=function(e){
+    var b=e.target.closest('button');if(!b)return;var id=+b.dataset.id,o=L.filter(function(x){return x.id===id})[0];
+    if(b.dataset.a==='view'){
+      var m=modal('<h3>Order #'+o.id+'</h3><div class="kv"><span>Status</span><b>'+badge(o.status)+'</b><span>User</span><b>'+esc(o.name)+'</b><span>Email</span><b>'+esc(o.email)+'</b><span>Product</span><b>'+esc(o.title)+' – '+esc(o.label)+'</b><span>Amount</span><b>'+money(o.price)+'</b><span>Player UID</span><b>'+esc(o.uid)+'</b><span>Voucher</span><b>'+esc(o.voucher||'-')+'</b><span>Created</span><b>'+fmt(o.at)+'</b><span>Finished</span><b>'+fmt(o.done)+'</b></div><div class="row"><button class="btn gh" data-x>Close</button></div>');
+      m.onclick=function(ev){if(ev.target.hasAttribute('data-x'))m.close()};
+    }else if(b.dataset.a==='complete'){
+      act(b,async function(){await api('/api/admin/order',{id:id,action:'complete'});pgOrders()},'Order completed');
+    }else if(confirm('Cancel order #'+id+'? The amount is refunded to the user wallet.')){
+      act(b,async function(){await api('/api/admin/order',{id:id,action:'cancel'});pgOrders()},'Order cancelled and refunded');
+    }
+  };
+  draw();
+}
+
+/* ---------- users ---------- */
+async function pgUsers(){
+  var d=await api('/api/admin/wallets'),L=d.wallets,q='';
+  view.innerHTML=head('Users')+'<div class="card"><div class="tool"><input class="inp" id="q" placeholder="Search name or email"></div><div class="tw" id="tl"></div></div>';
+  function draw(){
+    var rows=L.filter(function(u){return!q||(u.name+' '+u.email).toLowerCase().indexOf(q)>-1});
+    $('#tl').innerHTML=table(['Name','Email','Orders','Balance','Active','Updated',''],rows.map(function(u){
+      return[esc(u.name||'-'),esc(u.email),u.done+' / '+u.orders,money(u.balance),'<button class="sw'+(u.blocked?'':' on')+'" data-a="tg" data-s="'+esc(u.sub)+'" aria-label="Toggle active"></button>'+(u.blocked&&u.reason?'<small>'+esc(u.reason)+'</small>':''),fmt(u.at),'<button data-a="ed" data-s="'+esc(u.sub)+'">'+I('edit')+'Edit</button>'];
+    }));
+  }
+  $('#q').oninput=function(){q=this.value.trim().toLowerCase();draw()};
+  $('#tl').onclick=function(e){
+    var b=e.target.closest('button');if(!b)return;var sub=b.dataset.s,u=L.filter(function(x){return x.sub===sub})[0];
+    if(b.dataset.a==='tg'){
+      if(u.blocked){act(b,async function(){await api('/api/admin/block',{sub:sub,action:'unblock'});pgUsers()},'User activated')}
+      else{var why=prompt('Reason for blocking '+(u.name||u.email)+' (optional)');if(why===null)return;act(b,async function(){await api('/api/admin/block',{sub:sub,action:'block',reason:why});pgUsers()},'User blocked')}
+    }else userModal(u);
+  };
+  draw();
+}
+async function userModal(u){
+  var x=await api('/api/admin/user?sub='+encodeURIComponent(u.sub));
+  var m=modal('<h3>'+esc(u.name||u.email)+'</h3><div class="kv"><span>Email</span><b>'+esc(u.email)+'</b><span>Balance</span><b>'+money(u.balance)+'</b></div>'+
+    '<label class="lb">Amount (৳)</label><input class="inp" id="am" type="number" min="0" step="0.01"><label class="lb">Note</label><input class="inp" id="nt" maxlength="120" placeholder="Optional">'+
+    '<div class="row"><button class="btn" data-w="add">Add balance</button><button class="btn gh" data-w="sub">Subtract</button><button class="btn dg" data-w="zero">Set to zero</button></div>'+
+    '<div class="lb">Recent wallet log</div>'+table(['Change','After','Note','Date'],x.log.map(function(l){return[(l.delta>0?'+':'')+l.delta,money(l.after),esc(l.note),fmt(l.at)]}),'mini')+
+    '<div class="lb">Recent orders</div>'+table(['ID','Product','Amount','Status'],x.orders.slice(0,8).map(function(o){return['#'+o.id,esc(o.title)+' '+esc(o.label),money(o.price),badge(o.status)]}),'mini')+
+    '<div class="row"><button class="btn gh" data-x>Close</button></div>');
+  m.onclick=function(e){
+    if(e.target.hasAttribute('data-x'))return m.close();
+    var b=e.target.closest('[data-w]');if(!b)return;
+    var a=b.dataset.w;if(a==='zero'&&!confirm('Set this wallet to ৳0?'))return;
+    act(b,async function(){await api('/api/admin/wallet-adjust',{sub:u.sub,action:a,amount:$('#am',m).value,note:$('#nt',m).value});m.close();pgUsers()},'Wallet updated');
+  };
+}
+
+/* ---------- auto vouchers ---------- */
+async function pgVouchers(){
+  var d=await api('/api/admin/vouchers'),L=d.packages;
+  view.innerHTML=head('Auto Vouchers')+'<div class="card"><div class="tw" id="tl"></div></div>';
+  $('#tl').innerHTML=table(['Product','Variation','Price','Stock','Reserved','Sold',''],L.map(function(p,i){
+    return{low:p.tracked&&!p.free,c:[esc(p.ptitle),esc(p.label||p.name),money(p.price),'<span class="bd '+(p.free?'ok':'er')+'">'+p.free+'</span>',p.reserved,p.used,
+      '<button data-a="add" data-i="'+i+'">'+I('plus')+'Add</button>'+(p.free?'<button class="d" data-a="clr" data-i="'+i+'">'+I('trash')+'Clear stock</button>':'')]};
+  }));
+  $('#tl').onclick=function(e){
+    var b=e.target.closest('button');if(!b)return;var p=L[+b.dataset.i];
+    if(b.dataset.a==='clr'){
+      if(confirm('Delete all '+p.free+' free codes of '+p.ptitle+' – '+(p.label||p.name)+'?'))act(b,async function(){await api('/api/admin/vouchers',{action:'delete_free',product:p.product,name:p.name});pgVouchers()},'Free codes deleted');
+      return;
+    }
+    var m=modal('<h3>Add codes</h3><p style="margin:0;color:var(--mu)">'+esc(p.ptitle)+' – '+esc(p.label||p.name)+'</p><label class="lb">One code per line (max 500)</label><textarea class="inp" id="cd"></textarea><div class="row"><button class="btn" data-s>Add codes</button><button class="btn gh" data-x>Cancel</button></div>');
+    m.onclick=function(ev){
+      if(ev.target.hasAttribute('data-x'))return m.close();
+      var s=ev.target.closest('[data-s]');if(!s)return;
+      act(s,async function(){var j=await api('/api/admin/vouchers',{product:p.product,name:p.name,codes:$('#cd',m).value});m.close();toast(j.added+' added'+(j.skipped?', '+j.skipped+' skipped (duplicates)':''));pgVouchers()});
+    };
+  };
+}
+
+/* ---------- deposits ---------- */
+async function pgDeposits(){
+  var d=await api('/api/admin/payments?status=all'),L=d.payments,tab='pending';
+  view.innerHTML=head('Deposits')+'<div class="tabs" id="tb"></div><div class="card"><div class="tw" id="tl"></div></div>';
+  var tabs=[['pending','Pending'],['all','All']];
+  function draw(){
+    tabsBar($('#tb'),tabs,tab,function(t){tab=t;draw()});
+    var rows=L.filter(function(p){return tab==='all'||p.status==='pending'});
+    $('#tl').innerHTML=table(['ID','User','Method','Sender','TrxID','Amount','SMS check','Status','Date',''],rows.map(function(p){
+      var sm=p.sms_amount==null?'<span class="bd gr">No SMS</span>':(p.sms_amount===p.amount?'<span class="bd ok">Matched</span>':'<span class="bd er">'+money(p.sms_amount)+'</span>');
+      return['#'+p.id,esc(p.name)+'<small>'+esc(p.email)+'</small>',esc(p.method),esc(p.sender),esc(p.trxid),money(p.amount),sm,badge(p.status),fmt(p.created_at),
+        p.status==='pending'?'<button class="g" data-a="approve" data-id="'+p.id+'">'+I('ok')+'Approve</button><button class="d" data-a="reject" data-id="'+p.id+'">'+I('x')+'Reject</button>':''];
+    }));
+  }
+  $('#tl').onclick=function(e){
+    var b=e.target.closest('button');if(!b)return;var id=+b.dataset.id,a=b.dataset.a;
+    if(!confirm((a==='approve'?'Approve':'Reject')+' deposit #'+id+'?'))return;
+    act(b,async function(){await api('/api/admin/payment',{id:id,action:a});pgDeposits()},a==='approve'?'Deposit approved':'Deposit rejected');
+  };
+  draw();
+}
+
+/* ---------- sms ---------- */
+async function pgSms(){
+  var d=await api('/api/admin/sms');
+  view.innerHTML=head('SMS Log')+(d.enabled?'':'<div class="card"><div class="empty">SMS hook is not enabled. Set SMS_SECRET (12+ characters) on the server.</div></div>')+'<div class="card"><div class="tw">'+
+    table(['ID','Method','Amount','TrxID','Sender','Parsed','Payment','Date'],d.sms.map(function(s){return['#'+s.id,esc(s.method),s.amount==null?'-':money(s.amount),esc(s.trxid),esc(s.sender),'<span class="bd '+(s.ok?'ok':'gr')+'" title="'+esc(s.raw)+'">'+(s.ok?'Yes':'No')+'</span>',s.payment_id?'#'+s.payment_id:'-',fmt(s.created_at)]}))+'</div></div>';
+}
+
+/* ---------- router ---------- */
+var routes={dashboard:pgDash,orders:pgOrders,users:pgUsers,vouchers:pgVouchers,deposits:pgDeposits,sms:pgSms};
+function go(){
+  var r=(location.hash||'#dashboard').slice(1);if(!routes[r])r='dashboard';
+  document.querySelectorAll('.side a[data-r]').forEach(function(a){a.classList.toggle('act',a.dataset.r===r)});
+  $('#side').classList.remove('open');view.innerHTML='<div class="ld">Loading…</div>';
+  routes[r]().catch(function(e){view.innerHTML='<div class="card"><div class="empty">'+esc(e.message)+'</div></div>'});
+}
+window.addEventListener('hashchange',go);
+function boot(){$('#login').classList.add('hidden');$('#app').classList.remove('hidden');drawSide();go()}
+if(token)boot();
+})();
+</script>
+</body>
+</html>

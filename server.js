@@ -1884,12 +1884,20 @@ function handle(req, res) {
     return handleApi(req, res, pathname);
   }
 
+  if (pathname === '/admin/site' || pathname === '/admin/site/') {
+    return fs.readFile(path.join(ROOT_DIR, 'admin.html'), function (err, data) {
+      if (err) { res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' }); return res.end('admin.html পাওয়া যায়নি'); }
+      res.writeHead(200, { 'Content-Type': MIME_TYPES['.html'], 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex, nofollow', 'X-Frame-Options': 'DENY', 'Referrer-Policy': 'no-referrer' });
+      res.end(data);
+    });
+  }
+
   if (pathname === '/admin' || pathname === '/admin/') {
-    const f = path.join(ROOT_DIR, 'admin.html');
+    const f = path.join(ROOT_DIR, 'panel.html');
     return fs.readFile(f, function (err, data) {
       if (err) {
         res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
-        return res.end('admin.html পাওয়া যায়নি');
+        return res.end('panel.html পাওয়া যায়নি');
       }
       res.writeHead(200, {
         'Content-Type': MIME_TYPES['.html'],

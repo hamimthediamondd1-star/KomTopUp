@@ -117,7 +117,8 @@ html{scroll-behavior:smooth;scrollbar-width:thin;scrollbar-color:#2563eb #f0f5ff
 ::-webkit-scrollbar-track{background:#f0f5ff}
 ::-webkit-scrollbar-thumb{background:linear-gradient(180deg,#3b82f6,#1d4ed8);border-radius:99px}
 ::-webkit-scrollbar-thumb:hover{background:#1d4ed8}
-body{font-family:Inter,"Noto Sans Bengali",Roboto,system-ui,sans-serif;background:var(--bg);color:var(--tx);min-height:100vh;-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale;text-rendering:optimizeLegibility;overflow-x:hidden}
+html{overflow-x:hidden;max-width:100%}
+body{font-family:Inter,"Noto Sans Bengali",Roboto,system-ui,sans-serif;background:var(--bg);color:var(--tx);min-height:100vh;-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale;text-rendering:optimizeLegibility;overflow-x:hidden;overflow-x:clip;max-width:100%}
 body::before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;background-image:radial-gradient(600px 400px at 90% -5%,rgba(37,99,235,.12),transparent 70%),radial-gradient(500px 500px at -10% 45%,rgba(96,165,250,.14),transparent 70%);-webkit-transform:translateZ(0);transform:translateZ(0);will-change:transform}
 a{color:inherit;text-decoration:none}
 svg.i{width:1em;height:1em;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
@@ -940,7 +941,7 @@ html,body,.pk,.po,.btn,.pay,.q,.card,.nav a,.pv-back{touch-action:manipulation}
 .lo-st.pending{background:#fef9c3;color:#854d0e}
 .lo-st.cancelled{background:#fee2e2;color:#991b1b}
 .lo-empty{color:var(--mu);font-size:13px;padding:6px 2px}
-.legal-links{display:flex;justify-content:center;gap:16px;margin:14px 0 4px;font-size:13px}
+.legal-links{display:flex;flex-wrap:wrap;justify-content:center;gap:6px 16px;margin:14px 0 4px;font-size:13px;max-width:100%}
 .legal-links a{color:var(--mu);text-decoration:underline}
 
 /* STOCK OFF */
