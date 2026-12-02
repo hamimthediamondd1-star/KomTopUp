@@ -36,7 +36,7 @@ const MIME_TYPES = {
   '.txt': 'text/plain; charset=utf-8'
 };
 
-const BLOCKED_NAMES = new Set(['server.js', 'package.json', 'package-lock.json', 'admin.html', 'payments.html']);
+const BLOCKED_NAMES = new Set(['server.js', 'package.json', 'package-lock.json', 'admin.html', 'payments.html', 'panel.html']);
 
 const DEFAULT_PACKAGES = [
   { label: '200 FF LIKE- প্রতিদিন ১ আইডিতে ১বার', name: '200 FF LIKE', price: 30 },
@@ -1224,6 +1224,7 @@ async function tgDecide(kind, action, id) {
       if (!r.rowCount) { await c.query('ROLLBACK'); return 'এটা আগেই প্রসেস হয়ে গেছে'; }
       await c.query('COMMIT'); return '✅ অর্ডার Completed';
     }
+    if (autoBusy.has(id)) { await c.query('ROLLBACK'); return '⏳ অটো টপআপ চলছে, একটু পরে আবার চেষ্টা করুন'; }
     const r = await c.query("UPDATE orders SET status='cancelled', done_at=now() WHERE id=$1 AND status='pending' RETURNING user_sub, email, name, price", [id]);
     if (!r.rowCount) { await c.query('ROLLBACK'); return 'এটা আগেই প্রসেস হয়ে গেছে'; }
     const o = r.rows[0];
@@ -1714,7 +1715,6 @@ async function handleAdminPay(req, res, pathname) {
       if (b.action === 'reject') {
         const r = await pool.query("UPDATE payments SET status='rejected', decided_at=now() WHERE id=$1 AND status='pending'", [id]);
         if (!r.rowCount) return sendJson(res, 400, { error: 'এটা আগেই প্রসেস হয়ে গেছে' });
-        await pool.query("UPDATE vouchers SET status='used', used_at=now() WHERE order_id=$1", [id]);
         return sendJson(res, 200, { ok: true });
       }
       if (b.action === 'approve') {
@@ -1744,6 +1744,7 @@ async function handleAdminPay(req, res, pathname) {
         return sendJson(res, 200, { ok: true });
       }
       if (b.action === 'cancel') {
+        if (autoBusy.has(id)) return sendJson(res, 409, { error: 'অটো টপআপ চলছে, ১ মিনিট পরে আবার চেষ্টা করুন' });
         const c = await pool.connect();
         try {
           await c.query('BEGIN');
