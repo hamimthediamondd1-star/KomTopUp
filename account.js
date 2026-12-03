@@ -3,7 +3,7 @@
 // লিংক ও নাম সবচেয়ে সহজে বদলান: /admin প্যানেল থেকে (সেটা এই ফাইলের চেয়ে অগ্রাধিকার পায়)।
 // ফ্লিকার এড়াতে /admin এর "Website name" এ এখানকার নামটাই দিন।
 // =======================================================
-var website_name = "YASIN";
+var website_name = "Kom TopUp";
 
 // লিংক দিলে https:// সহ পুরো লিংক দিন (যেমন https://t.me/yourchannel)
 var telegram_channel_link = "";

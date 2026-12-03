@@ -182,16 +182,14 @@ function tabsBar(el,tabs,cur,cb){
 
 /* ---------- dashboard ---------- */
 async function pgDash(){
-  var r=await Promise.all([api('/api/admin/wallets'),api('/api/admin/orders?status=all'),api('/api/admin/payments?status=all'),api('/api/admin/vouchers')]);
-  var w=r[0],O=r[1].orders,D=r[2].payments,V=r[3].packages.filter(function(p){return p.tracked});
-  var pend=O.filter(function(o){return o.status==='pending'}).length;setBadge(pend);
-  var done=O.filter(function(o){return o.status==='completed'});
-  var sumP=function(a){return a.reduce(function(s,o){return s+o.price},0)};
-  var pd=D.filter(function(p){return p.status==='pending'}).length;
+  var r=await Promise.all([api('/api/admin/wallets'),api('/api/admin/orders?status=all'),api('/api/admin/stats'),api('/api/admin/vouchers')]);
+  var w=r[0],O=r[1].orders,S=r[2],V=r[3].packages.filter(function(p){return p.tracked});
+  var pend=S.orders.pending;setBadge(pend);
+  var pd=S.pendingDeposits;
   var stockVal=V.reduce(function(s,p){return s+p.free*p.price},0),free=V.reduce(function(s,p){return s+p.free},0);
   view.innerHTML=head('Dashboard')+'<div class="grid">'+
     stat('Total Users',w.count)+stat('Wallet Balance (all users)',money(w.total))+stat('Blocked Users',w.blockedCount)+stat('Pending Deposits',pd)+
-    stat('Today Orders',O.filter(function(o){return isToday(o.at)}).length)+stat('Total Orders',O.length,'Latest 100 orders')+stat('Pending Orders',pend)+stat('Completed Sales',money(sumP(done)),'Latest 100 orders')+
+    stat('Today Orders',S.orders.today)+stat('Total Orders',S.orders.total)+stat('Pending Orders',pend)+stat('Completed Sales',money(S.orders.sales),S.orders.completed+' completed')+
     '</div><div class="card"><h2>Vouchers Stock</h2><div class="sum"><div><span>Free codes</span><b>'+free+'</b></div><div><span>Stock value</span><b>'+money(stockVal)+'</b></div><div><span>Packages tracked</span><b>'+V.length+'</b></div></div><div class="tw">'+
     table(['Product','Variation','Price','Stock'],V.map(function(p){var x=[esc(p.ptitle),esc(p.label||p.name),money(p.price),'<span class="bd '+(p.free?'ok':'er')+'">'+p.free+'</span>'];return{c:x,low:!p.free}}))+
     '</div></div><div class="card"><h2>Latest Orders</h2><div class="tw">'+
@@ -297,7 +295,7 @@ async function pgDeposits(){
     $('#tl').innerHTML=table(['ID','User','Method','Sender','TrxID','Amount','SMS check','Status','Date',''],rows.map(function(p){
       var sm=p.sms_amount==null?'<span class="bd gr">No SMS</span>':(p.sms_amount===p.amount?'<span class="bd ok">Matched</span>':'<span class="bd er">'+money(p.sms_amount)+'</span>');
       return['#'+p.id,esc(p.name)+'<small>'+esc(p.email)+'</small>',esc(p.method),esc(p.sender),esc(p.trxid),money(p.amount),sm,badge(p.status),fmt(p.created_at),
-        p.status==='pending'?'<button class="g" data-a="approve" data-id="'+p.id+'">'+I('ok')+'Approve</button><button class="d" data-a="reject" data-id="'+p.id+'">'+I('x')+'Reject</button>':''];
+        p.status==='pending'?'<button class="g" data-a="approve" data-id="'+p.id+'">'+I('ok')+'Approve</button><button class="d" data-a="reject" data-id="'+p.id+'">'+I('x')+'Reject</button>':(p.status==='rejected'?'<button class="g" data-a="approve" data-id="'+p.id+'">'+I('ok')+'Approve anyway</button>':'')];
     }));
   }
   $('#tl').onclick=function(e){

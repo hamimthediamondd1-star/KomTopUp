@@ -495,7 +495,9 @@ function applySiteConfig(html) {
   html = applyTexts(html, inj);
   if (inj.length) html = html.replace('window.ACCOUNT_CONFIG = window.ACCOUNT_CONFIG || {};', function (m) { return m + '\n' + inj.join('\n'); });
   const bi = html.lastIndexOf('</body>');
-  if (bi >= 0) html = html.slice(0, bi) + '<script src="/pay.js?v=1"></script>\n' + html.slice(bi);
+  let payVer = '1';
+  try { payVer = String(Math.floor(fs.statSync(path.join(ROOT_DIR, 'pay.js')).mtimeMs)); } catch (e) {}
+  if (bi >= 0) html = html.slice(0, bi) + '<script src="/pay.js?v=' + payVer + '"></script>\n' + html.slice(bi);
   return html;
 }
 
@@ -503,7 +505,9 @@ function getHomePage(cb) {
   const file = path.join(ROOT_DIR, 'FFX.html');
   fs.stat(file, function (err, st) {
     if (err || !st.isFile()) return cb(null);
-    if (renderCache && renderCache.mtime === st.mtimeMs && renderCache.cfgVersion === cfgVersion) return cb(renderCache);
+    let payM = 0;
+    try { payM = fs.statSync(path.join(ROOT_DIR, 'pay.js')).mtimeMs; } catch (e) {}
+    if (renderCache && renderCache.mtime === st.mtimeMs && renderCache.payM === payM && renderCache.cfgVersion === cfgVersion) return cb(renderCache);
     fs.readFile(file, 'utf8', function (e2, html) {
       if (e2) return cb(null);
       IMG_KEYS.forEach(function (k) {
@@ -513,7 +517,7 @@ function getHomePage(cb) {
       html = applySiteConfig(html);
       const raw = Buffer.from(html, 'utf8');
       zlib.gzip(raw, function (e3, gz) {
-        renderCache = { mtime: st.mtimeMs, cfgVersion: cfgVersion, raw: raw, gz: e3 ? null : gz };
+        renderCache = { mtime: st.mtimeMs, payM: payM, cfgVersion: cfgVersion, raw: raw, gz: e3 ? null : gz };
         cb(renderCache);
       });
     });
@@ -591,6 +595,7 @@ function recordFail(ip) {
 setInterval(function () {
   const now = Date.now();
   fails.forEach(function (v, k) { if (now - v.first > LOCK_MS) fails.delete(k); });
+  playerHits.forEach(function (v, k) { if (now - v.t > 60000) playerHits.delete(k); });
 }, 5 * 60 * 1000).unref();
 
 function sendJson(res, code, obj) {
@@ -914,7 +919,7 @@ async function handleApi(req, res, pathname) {
       return sendJson(res, 200, { ok: true });
     }
 
-    if (['/api/admin/payments', '/api/admin/payment', '/api/admin/orders', '/api/admin/order', '/api/admin/sms', '/api/admin/wallets', '/api/admin/vouchers', '/api/admin/user', '/api/admin/wallet-adjust', '/api/admin/block'].indexOf(pathname) !== -1) return await handleAdminPay(req, res, pathname);
+    if (['/api/admin/payments', '/api/admin/payment', '/api/admin/orders', '/api/admin/order', '/api/admin/sms', '/api/admin/wallets', '/api/admin/vouchers', '/api/admin/user', '/api/admin/wallet-adjust', '/api/admin/block', '/api/admin/stats'].indexOf(pathname) !== -1) return await handleAdminPay(req, res, pathname);
 
     if (req.method === 'GET' && pathname === '/api/admin/config') {
       return sendJson(res, 200, currentView());
@@ -1180,11 +1185,13 @@ function parseMoneySms(text, from) {
   return out;
 }
 
-async function creditWallet(c, p) {
-  await c.query(
+async function creditWallet(c, p, note) {
+  const r = await c.query(
     'INSERT INTO wallets (user_sub, email, name, balance) VALUES ($1,$2,$3,$4) ' +
-    'ON CONFLICT (user_sub) DO UPDATE SET balance = wallets.balance + EXCLUDED.balance, updated_at = now()',
+    'ON CONFLICT (user_sub) DO UPDATE SET balance = wallets.balance + EXCLUDED.balance, updated_at = now() RETURNING balance',
     [p.user_sub, p.email, p.name, p.amount]);
+  await c.query('INSERT INTO wallet_log (user_sub, delta, balance_after, note) VALUES ($1,$2,$3,$4)',
+    [p.user_sub, p.amount, r.rows[0].balance, String(note || 'credit').slice(0, 120)]);
 }
 
 
@@ -1206,7 +1213,7 @@ async function tgDecide(kind, action, id) {
       if (action === 'f') {
         const r = await c.query("UPDATE payments SET status='approved', decided_at=now() WHERE id=$1 AND status='rejected' RETURNING user_sub, email, name, amount", [id]);
         if (!r.rowCount) { await c.query('ROLLBACK'); return 'এটা আগেই প্রসেস হয়ে গেছে'; }
-        await creditWallet(c, r.rows[0]);
+        await creditWallet(c, r.rows[0], 'Deposit #' + id + ' (late approve)');
         await c.query('COMMIT'); return '✅ Approved (দেরিতে) — ওয়ালেটে ৳' + Number(r.rows[0].amount) + ' যোগ হয়েছে';
       }
       if (action === 'r') {
@@ -1216,7 +1223,7 @@ async function tgDecide(kind, action, id) {
       }
       const r = await c.query("UPDATE payments SET status='approved', decided_at=now() WHERE id=$1 AND status='pending' RETURNING user_sub, email, name, amount", [id]);
       if (!r.rowCount) { await c.query('ROLLBACK'); return 'এটা আগেই প্রসেস হয়ে গেছে'; }
-      await creditWallet(c, r.rows[0]);
+      await creditWallet(c, r.rows[0], 'Deposit #' + id);
       await c.query('COMMIT'); return '✅ Approved — ওয়ালেটে ৳' + Number(r.rows[0].amount) + ' যোগ হয়েছে';
     }
     if (action === 'c') {
@@ -1228,7 +1235,7 @@ async function tgDecide(kind, action, id) {
     const r = await c.query("UPDATE orders SET status='cancelled', done_at=now() WHERE id=$1 AND status='pending' RETURNING user_sub, email, name, price", [id]);
     if (!r.rowCount) { await c.query('ROLLBACK'); return 'এটা আগেই প্রসেস হয়ে গেছে'; }
     const o = r.rows[0];
-    await creditWallet(c, { user_sub: o.user_sub, email: o.email, name: o.name, amount: o.price });
+    await creditWallet(c, { user_sub: o.user_sub, email: o.email, name: o.name, amount: o.price }, 'Refund order #' + id);
     await c.query("UPDATE vouchers SET status='free', order_id=NULL WHERE order_id=$1 AND status='reserved'", [id]);
     await c.query('COMMIT'); return '❌ অর্ডার Cancel — টাকা ফেরত গেছে';
   } catch (e) {
@@ -1377,7 +1384,7 @@ async function autoApprove(trxid) {
     if (!sm.sender || !pm.sender || last10(sm.sender) !== last10(pm.sender)) { await c.query('ROLLBACK'); return false; }
     if (Number(pm.amount) > AUTO_MAX) { await c.query('ROLLBACK'); return false; }
     await c.query("UPDATE payments SET status='approved', decided_at=now() WHERE id=$1", [pm.id]);
-    await creditWallet(c, pm);
+    await creditWallet(c, pm, 'Deposit #' + pm.id);
     await c.query('UPDATE sms_in SET payment_id=$1 WHERE id=$2', [pm.id, sm.id]);
     await c.query('COMMIT');
     return true;
@@ -1535,6 +1542,8 @@ async function handlePay(req, res, pathname) {
         const o = await c.query(
           'INSERT INTO orders (user_sub, email, name, product, product_title, pkg_name, pkg_label, price, player_uid) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING id',
           [u.sub, u.email, u.name, key, productTitle(key), pkg.name, pkg.label, price, uid]);
+        await c.query('INSERT INTO wallet_log (user_sub, delta, balance_after, note) VALUES ($1,$2,$3,$4)',
+          [u.sub, -price, w.rows[0].balance, 'Order #' + Number(o.rows[0].id)]);
         let vOk = true;
         if (voucherBacked) {
           const v = await c.query(
@@ -1606,6 +1615,19 @@ async function handleAdminPay(req, res, pathname) {
           [key, name, codes]);
         return sendJson(res, 200, { ok: true, added: ins.rowCount, skipped: codes.length - ins.rowCount });
       }
+    }
+
+    if (req.method === 'GET' && pathname === '/api/admin/stats') {
+      const s = await pool.query(
+        "SELECT count(*)::int AS total, " +
+        "count(*) FILTER (WHERE status='pending')::int AS pending, " +
+        "count(*) FILTER (WHERE status='completed')::int AS completed, " +
+        "COALESCE(sum(price) FILTER (WHERE status='completed'),0) AS sales, " +
+        "count(*) FILTER (WHERE (created_at AT TIME ZONE 'Asia/Dhaka')::date = (now() AT TIME ZONE 'Asia/Dhaka')::date)::int AS today " +
+        "FROM orders");
+      const d = await pool.query("SELECT count(*)::int AS pending FROM payments WHERE status='pending'");
+      const x = s.rows[0];
+      return sendJson(res, 200, { orders: { total: x.total, pending: x.pending, completed: x.completed, today: x.today, sales: Number(x.sales) }, pendingDeposits: d.rows[0].pending });
     }
 
     if (req.method === 'GET' && pathname === '/api/admin/wallets') {
@@ -1721,13 +1743,14 @@ async function handleAdminPay(req, res, pathname) {
         const c = await pool.connect();
         try {
           await c.query('BEGIN');
-          const r = await c.query("UPDATE payments SET status='approved', decided_at=now() WHERE id=$1 AND status='pending' RETURNING user_sub, email, name, amount", [id]);
+          const r = await c.query("UPDATE payments SET status='approved', decided_at=now() WHERE id=$1 AND status IN ('pending','rejected') RETURNING user_sub, email, name, amount", [id]);
           if (!r.rowCount) { await c.query('ROLLBACK'); return sendJson(res, 400, { error: 'এটা আগেই প্রসেস হয়ে গেছে' }); }
-          await creditWallet(c, r.rows[0]);
+          await creditWallet(c, r.rows[0], 'Deposit #' + id);
           await c.query('COMMIT');
           return sendJson(res, 200, { ok: true });
         } catch (e) {
           try { await c.query('ROLLBACK'); } catch (_) {}
+          if (e && e.code === '23505') return sendJson(res, 400, { error: 'এই TrxID দিয়ে আরেকটা পেমেন্ট আগেই আছে, তাই এটা Approve করা যাচ্ছে না' });
           throw e;
         } finally { c.release(); }
       }
@@ -1751,7 +1774,7 @@ async function handleAdminPay(req, res, pathname) {
           const r = await c.query("UPDATE orders SET status='cancelled', done_at=now() WHERE id=$1 AND status='pending' RETURNING user_sub, email, name, price", [id]);
           if (!r.rowCount) { await c.query('ROLLBACK'); return sendJson(res, 400, { error: 'এটা আগেই প্রসেস হয়ে গেছে' }); }
           const o = r.rows[0];
-          await creditWallet(c, { user_sub: o.user_sub, email: o.email, name: o.name, amount: o.price });
+          await creditWallet(c, { user_sub: o.user_sub, email: o.email, name: o.name, amount: o.price }, 'Refund order #' + id);
           await c.query("UPDATE vouchers SET status='free', order_id=NULL WHERE order_id=$1 AND status='reserved'", [id]);
           await c.query('COMMIT');
           return sendJson(res, 200, { ok: true });
@@ -1823,7 +1846,7 @@ function sendSeoPage(req, res, slug) {
   const html = '<!DOCTYPE html><html lang="bn"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">' +
     '<title>' + seoEsc(pg.title) + '</title><meta name="description" content="' + seoEsc(pg.desc) + '">' +
     '<link rel="canonical" href="' + seoEsc(url) + '"><meta name="robots" content="index,follow">' +
-    '<meta property="og:type" content="website"><meta property="og:title" content="' + seoEsc(pg.title) + '"><meta property="og:description" content="' + seoEsc(pg.desc) + '"><meta property="og:url" content="' + seoEsc(url) + '">' +
+    '<meta property="og:type" content="website"><meta property="og:image" content="' + seoEsc(base + '/Main%20logo.jpg') + '"><meta property="og:title" content="' + seoEsc(pg.title) + '"><meta property="og:description" content="' + seoEsc(pg.desc) + '"><meta property="og:url" content="' + seoEsc(url) + '">' +
     '<link rel="icon" type="image/jpeg" href="/Main%20logo.jpg">' +
     '<script type="application/ld+json">' + JSON.stringify(ld).replace(/</g, '\\u003c') + '</script>' +
     '<style>:root{--bg:#f5f8ff;--card:#fff;--bd:#e1e8f5;--v:#2563eb;--tx:#0f172a;--mu:#555c75}*{box-sizing:border-box}body{margin:0;font-family:Inter,"Noto Sans Bengali",Roboto,system-ui,sans-serif;background:var(--bg);color:var(--tx);line-height:1.8}main{max-width:720px;margin:0 auto;padding:18px 16px 60px}' +

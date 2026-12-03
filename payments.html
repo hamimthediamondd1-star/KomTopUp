@@ -101,7 +101,10 @@ function loadPayments(){return api('/api/admin/payments?status='+(all?'all':'pen
    ok2.onclick=function(){if(confirm('নিশ্চিত? '+p.method+' এ ৳'+p.amount+' (TrxID '+p.trxid+') আপনার অ্যাকাউন্টে এসেছে তো? Approve করলে ইউজারের ওয়ালেটে টাকা যোগ হবে।'))act('/api/admin/payment',{id:p.id,action:'approve'},loadAll)};
    no.onclick=function(){if(confirm('এই পেমেন্ট Reject করবেন?'))act('/api/admin/payment',{id:p.id,action:'reject'},loadAll)};
    a.appendChild(ok2);a.appendChild(no);c.appendChild(a)}
-  else{var s=el('div');s.style.marginTop='8px';s.appendChild(el('span','st '+p.status,p.status));c.appendChild(s)}
+  else{var s=el('div');s.style.marginTop='8px';s.appendChild(el('span','st '+p.status,p.status));c.appendChild(s);
+    if(p.status==='rejected'){var a2=el('div','act'),ok3=el('button','ok','তবু Approve');
+     ok3.onclick=function(){if(confirm('এই বাতিল পেমেন্ট আবার Approve করবেন? '+p.method+' এ ৳'+p.amount+' (TrxID '+p.trxid+') সত্যিই এসেছে তো?'))act('/api/admin/payment',{id:p.id,action:'approve'},loadAll)};
+     a2.appendChild(ok3);c.appendChild(a2)}}
   box.appendChild(c)})})}
 
 function loadSms(){return api('/api/admin/sms').then(function(j){
