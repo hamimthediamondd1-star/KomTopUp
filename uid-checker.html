@@ -176,7 +176,7 @@ svg.ring{position:absolute;inset:0;width:100%;height:100%;transform:rotate(-90de
 </main>
 <section class="loading hidden" id="loading" role="status" aria-live="polite"><div class="loader-box glass"><div class="stage"><div class="halo"></div><div class="orbit"></div><div class="orbit two"></div><svg class="ring" viewBox="0 0 100 100"><circle class="track" cx="50" cy="50" r="47"/><circle class="fill" id="ringFill" cx="50" cy="50" r="47" pathLength="100"/></svg><div class="core"><svg class="i"><use href="#i-search"/></svg></div></div><div class="percent" id="loadPct">0%</div><div class="load-name" id="loadName">Searching player</div><div class="load-step" id="loadStep"></div><div class="wave"></div><p class="load-hint">Fetching live data. The first request can take a little longer. Tap anywhere to play.</p></div></section>
 <div class="toast" id="toast"></div>
-<script>const API_BASE = "https://auraffxserverinfocheckerapi.onrender.com";
+<script>const API_BASE = ""; // নিজের সার্ভারের প্রক্সি (server.js এর /api/player) — CORS/ক্যাশ/রেট লিমিট সেখানেই
 let currentPlayerData = null, allFields = {};
 const $ = id => document.getElementById(id);
 const safeText = (id, t) => { const e = $(id); if (e) e.textContent = t; };
@@ -217,7 +217,7 @@ async function pasteFromClipboard(){
 }
 
 document.addEventListener("DOMContentLoaded", () => {
-  fetch(API_BASE + "/health").catch(() => {});
+  
   $("search-form").addEventListener("submit", e => { e.preventDefault(); handleSearch(); });
   $("btn-paste").addEventListener("click", pasteFromClipboard);
   $("uid-input").addEventListener("paste", e => {
@@ -236,7 +236,7 @@ window.newSearch = () => {
 
 async function executeAudit(uid){
   const clean = String(uid).replace(/\D/g, "");
-  if(clean.length < 5){ displayError("Invalid UID", "Please enter a valid numeric Free Fire UID."); return; }
+  if(clean.length < 6 || clean.length > 15){ displayError("Invalid UID", "Please enter a valid numeric Free Fire UID."); return; }
   hideError(); $("features").classList.add("hidden"); $("results").classList.add("hidden"); $("loading").classList.remove("hidden");
   $("btn-search").disabled = true;
 

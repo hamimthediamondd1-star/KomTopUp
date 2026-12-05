@@ -793,7 +793,7 @@ let playerGlobal = { n: 0, t: Date.now() };
 
 async function handlePlayer(req, res) {
   const uid = String(new URL(req.url, 'http://x').searchParams.get('uid') || '').trim();
-  if (!/^\d{6,15}$/.test(uid)) return sendJson(res, 400, { error: 'সঠিক প্লেয়ার আইডি দিন' });
+  if (!/^\d{6,15}$/.test(uid)) return sendJson(res, 400, { success: false, error: 'সঠিক প্লেয়ার আইডি দিন (শুধু সংখ্যা, ৬–১৫ ডিজিট)' });
   const now = Date.now();
   if (now - playerGlobal.t > 60000) playerGlobal = { n: 0, t: now };
   const key = clientIp(req) || 'x';
@@ -802,16 +802,38 @@ async function handlePlayer(req, res) {
   if (++playerGlobal.n > 600 || playerHits.get(key).n > 60) return sendJson(res, 429, { error: 'অনেক বেশি চেক হয়েছে, একটু পরে চেষ্টা করুন' });
   const hit = playerCache.get(uid);
   if (hit && now - hit.t < 60000) return sendJson(res, 200, hit.d);
-  try {
-    const r = await fetch(PLAYER_API + encodeURIComponent(uid), { signal: AbortSignal.timeout(55000) });
-    if (!r.ok) return sendJson(res, 502, { error: 'প্লেয়ার সার্ভার সাড়া দিচ্ছে না' });
-    const d = await r.json();
-    if (playerCache.size > 500) playerCache.clear();
-    playerCache.set(uid, { t: now, d: d });
-    return sendJson(res, 200, d);
-  } catch (e) {
-    return sendJson(res, 502, { error: 'প্লেয়ার সার্ভার সাড়া দিচ্ছে না' });
+  // একই UID এর জন্য একসাথে একাধিক রিকোয়েস্ট এলে উপরের API তে একবারই যাবে
+  let job = playerInflight.get(uid);
+  if (!job) {
+    job = fetchPlayer(uid).finally(function () { playerInflight.delete(uid); });
+    playerInflight.set(uid, job);
   }
+  const out = await job;
+  if (out.code === 200) {
+    if (playerCache.size > 500) playerCache.clear();
+    playerCache.set(uid, { t: Date.now(), d: out.d });
+  }
+  return sendJson(res, out.code, out.d);
+}
+
+const playerInflight = new Map();
+async function fetchPlayer(uid) {
+  let r, d = null;
+  try {
+    r = await fetch(PLAYER_API + encodeURIComponent(uid), { headers: { Accept: 'application/json' }, signal: AbortSignal.timeout(55000) });
+  } catch (e) {
+    return { code: 504, d: { success: false, error: 'প্লেয়ার সার্ভার সাড়া দিচ্ছে না, একটু পরে আবার চেষ্টা করুন' } };
+  }
+  try { d = await r.json(); } catch (e) {}
+  const pl = d && (d.player || d);
+  const name = pl && (pl.name || pl.nickname);
+  const failed = !r.ok || !d || d.success === false || (pl && pl.success === false) || !name;
+  if (!failed) return { code: 200, d: d };
+  if (r.status === 429) return { code: 429, d: { success: false, error: 'অনেক বেশি চেক হয়েছে, কয়েক সেকেন্ড পরে চেষ্টা করুন' } };
+  if (r.status >= 500 && !d) return { code: 502, d: { success: false, error: 'প্লেয়ার সার্ভার সাড়া দিচ্ছে না, একটু পরে আবার চেষ্টা করুন' } };
+  const up = String((d && (d.error || (d.player && d.player.error) || d.message)) || '');
+  const msg = /invalid/i.test(up) ? 'UID ঠিক নেই। Free Fire UID সাধারণত ৮–১১ সংখ্যার হয়।' : 'এই UID এর কোনো প্লেয়ার পাওয়া যায়নি';
+  return { code: 404, d: { success: false, error: msg, detail: up.slice(0, 200) } };
 }
 
 
