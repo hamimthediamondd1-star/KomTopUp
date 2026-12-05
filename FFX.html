@@ -959,6 +959,38 @@ html,body,.pk,.po,.btn,.pay,.q,.card,.nav a,.pv-back{touch-action:manipulation}
 .pk .stk{display:block;margin-top:3px;font-size:11px;font-weight:600;font-style:normal;color:#15803d}
 .pk .stk.low{color:#b45309}
 .pk.off .stk{color:#b91c1c}
+
+/* ===== Blue Glow Effect ===== */
+@keyframes bgGlow{0%,100%{box-shadow:0 0 6px rgba(59,130,246,.55),0 0 16px rgba(37,99,235,.35),0 6px 0 #1d4ed8}50%{box-shadow:0 0 14px rgba(96,165,250,.95),0 0 32px rgba(37,99,235,.6),0 6px 0 #1d4ed8}}
+@keyframes bgGlowSoft{0%,100%{box-shadow:0 0 0 3px rgba(37,99,235,.18),0 0 12px rgba(59,130,246,.45)}50%{box-shadow:0 0 0 3px rgba(37,99,235,.28),0 0 24px rgba(59,130,246,.85)}}
+@keyframes bgBtn{0%,100%{box-shadow:0 0 10px rgba(59,130,246,.55),0 8px 20px -10px rgba(37,99,235,.9)}50%{box-shadow:0 0 22px rgba(96,165,250,.95),0 8px 24px -8px rgba(37,99,235,1)}}
+@keyframes bgText{0%,100%{filter:drop-shadow(0 0 3px rgba(59,130,246,.45))}50%{filter:drop-shadow(0 0 9px rgba(59,130,246,.95))}}
+@keyframes bgSweep{0%{transform:translateX(-120%) skewX(-20deg)}60%,100%{transform:translateX(260%) skewX(-20deg)}}
+.card{border-color:#2563eb;animation:bgGlow 2.4s ease-in-out infinite}
+.card:hover{box-shadow:0 0 18px rgba(96,165,250,1),0 0 38px rgba(37,99,235,.7),0 8px 0 #1d4ed8;animation-play-state:paused}
+.card:active{box-shadow:0 0 10px rgba(59,130,246,.8),0 2px 0 #1d4ed8}
+.card:after{content:"";position:absolute;top:0;bottom:0;left:0;width:40%;background:linear-gradient(90deg,transparent,rgba(147,197,253,.55),transparent);transform:translateX(-120%) skewX(-20deg);animation:bgSweep 3.2s ease-in-out infinite;pointer-events:none;z-index:3}
+.card p{color:#1e3a8a}
+.pk.on{animation:bgGlowSoft 2s ease-in-out infinite}
+.btn,.pz-go,.py-go{animation:bgBtn 2.2s ease-in-out infinite}
+.sec h2 em{animation:bgText 2.4s ease-in-out infinite}
+.sec:before{box-shadow:0 0 10px rgba(59,130,246,.9)}
+.q .ic{box-shadow:0 0 10px rgba(59,130,246,.7)}
+.pv-hero{box-shadow:0 0 0 1px rgba(59,130,246,.35),0 0 22px -4px rgba(59,130,246,.6)}
+@media(prefers-reduced-motion:reduce){.card,.card:after,.pk.on,.btn,.pz-go,.py-go,.sec h2 em{animation:none}}
+
+/* ===== Full Page Blue Glow ===== */
+@keyframes bgEdge{0%,100%{box-shadow:inset 0 0 18px rgba(59,130,246,.55),inset 0 0 50px rgba(37,99,235,.22)}50%{box-shadow:inset 0 0 30px rgba(96,165,250,.95),inset 0 0 90px rgba(37,99,235,.38)}}
+@keyframes bgOrb{0%{transform:translate3d(0,0,0) scale(1)}50%{transform:translate3d(30px,-40px,0) scale(1.15)}100%{transform:translate3d(-20px,30px,0) scale(.95)}}
+@keyframes bgLine{0%{background-position:0 0}100%{background-position:200% 0}}
+body::after{content:"";position:fixed;inset:0;z-index:9998;pointer-events:none;border:2px solid rgba(96,165,250,.75);animation:bgEdge 2.6s ease-in-out infinite}
+html::before{content:"";position:fixed;z-index:-1;pointer-events:none;width:340px;height:340px;left:-120px;bottom:8%;border-radius:50%;background:radial-gradient(circle,rgba(59,130,246,.35),rgba(59,130,246,0) 70%);animation:bgOrb 9s ease-in-out infinite alternate}
+html::after{content:"";position:fixed;z-index:-1;pointer-events:none;width:300px;height:300px;right:-110px;top:18%;border-radius:50%;background:radial-gradient(circle,rgba(96,165,250,.38),rgba(96,165,250,0) 70%);animation:bgOrb 11s ease-in-out infinite alternate-reverse}
+header{border-bottom:0;box-shadow:0 2px 0 #3b82f6,0 0 18px rgba(59,130,246,.7)}
+header:after{content:"";position:absolute;left:0;right:0;bottom:-2px;height:2px;background:linear-gradient(90deg,transparent,#93c5fd,#2563eb,#93c5fd,transparent);background-size:200% 100%;animation:bgLine 2.5s linear infinite;pointer-events:none}
+.pv-box,.pv-contact,.q,.faq details,.bal{border-color:#93c5fd;box-shadow:0 0 0 1px rgba(59,130,246,.25),0 0 16px -2px rgba(59,130,246,.55)}
+.py-sh{box-shadow:0 0 0 2px rgba(59,130,246,.6),0 0 30px rgba(59,130,246,.6)}
+@media(prefers-reduced-motion:reduce){body::after,html::before,html::after,header:after{animation:none}}
 </style>
 </head>
 <body>
