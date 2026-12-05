@@ -1,0 +1,407 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#000">
+<title>UID Checker - Free Fire Inspector</title>
+<meta name="description" content="Free Fire UID Checker: UID দিয়ে প্লেয়ারের নাম, লেভেল, র‍্যাঙ্ক, গিল্ড ও আর্মোরি দেখুন। টপআপের আগে UID যাচাই করুন। Kom TopUp।">
+<link rel="canonical" href="https://komtopup.onrender.com/free-fire-uid-checker"><meta name="robots" content="index,follow">
+<meta property="og:type" content="website"><meta property="og:title" content="Free Fire UID Checker | Kom TopUp"><meta property="og:description" content="UID দিয়ে Free Fire প্লেয়ারের পূর্ণ তথ্য দেখুন।"><meta property="og:url" content="https://komtopup.onrender.com/free-fire-uid-checker"><meta property="og:image" content="https://komtopup.onrender.com/Main%20logo.jpg">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400..700&family=Manrope:wght@400..800&display=swap" rel="stylesheet">
+<style>:root{--bg:#000;--line:rgba(255,255,255,.18);--stroke-soft:rgba(255,255,255,.08);--tx:#fff;--mut:rgba(255,255,255,.66);--dim:rgba(255,255,255,.42);--grad:linear-gradient(135deg,#fff 0%,#d9d9d9 50%,#9a9a9a 100%);--sans:'Manrope',system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;--mono:'JetBrains Mono',ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;--xl:28px;--lg:22px;--md:16px;--sm:12px}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{overflow-x:hidden;background:#000;scroll-behavior:smooth}
+body{font-family:var(--sans);color:var(--tx);min-height:100vh;-webkit-font-smoothing:antialiased;line-height:1.5}
+button,input{font-family:inherit;color:inherit}
+button{cursor:pointer;border:0;background:none}
+a{color:inherit;text-decoration:none}
+.hidden{display:none!important}
+.i{width:1.1em;height:1.1em;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.bg{position:fixed;inset:0;z-index:0;pointer-events:none;overflow:hidden}
+.orb{position:absolute;border-radius:50%;background:linear-gradient(145deg,#fff,#55555c 55%,#0c0c0e);-webkit-mask-image:radial-gradient(closest-side,#000 76%,transparent);mask-image:radial-gradient(closest-side,#000 76%,transparent);animation:fl 16s ease-in-out infinite alternate}
+.o1{width:300px;height:300px;top:20px;left:-90px;opacity:.55}
+.o2{width:260px;height:260px;top:42%;right:-90px;opacity:.45;animation-duration:20s}
+.o3{width:320px;height:320px;bottom:-130px;left:12%;opacity:.4;animation-duration:14s}
+@keyframes fl{from{transform:translateY(24px)}to{transform:translateY(-24px)}}
+.glass{background:linear-gradient(160deg,rgba(255,255,255,.10),rgba(255,255,255,.035));-webkit-backdrop-filter:blur(20px);backdrop-filter:blur(20px);border:1px solid var(--line);border-top-color:rgba(255,255,255,.32);border-radius:26px;box-shadow:0 18px 50px rgba(0,0,0,.55),inset 0 1px 0 rgba(255,255,255,.18)}
+.app-header{position:sticky;top:0;z-index:20;background:rgba(0,0,0,.72);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);border-bottom:1px solid var(--stroke-soft)}
+.header-in{padding:12px 18px;padding-top:max(12px,env(safe-area-inset-top))}
+.brand{display:inline-flex;align-items:center;gap:12px}
+.brand-ic{width:40px;height:40px;border-radius:12px;display:grid;place-items:center;background:var(--grad);color:#000;font-size:20px}
+.brand-txt{display:flex;flex-direction:column;line-height:1.15}
+.brand-name{text-transform:uppercase;letter-spacing:2.4px;font-weight:800;font-size:.95rem}
+.brand-name b{background:var(--grad);-webkit-background-clip:text;background-clip:text;color:transparent;font-weight:800}
+.brand-txt small{font-size:.58rem;letter-spacing:2.2px;color:var(--dim);font-weight:700}
+main{position:relative;z-index:1;padding:24px 16px 48px;padding-bottom:max(48px,env(safe-area-inset-bottom))}
+#results,#error,.profile{scroll-margin-top:96px}
+.hero{text-align:center}
+.hero>:not(.features){max-width:640px;margin-left:auto;margin-right:auto}
+.eyebrow{display:inline-flex;align-items:center;gap:8px;padding:7px 14px;border:1px solid var(--line);border-radius:999px;font-size:.68rem;font-weight:700;letter-spacing:1.6px;text-transform:uppercase;color:var(--mut);margin-bottom:18px}
+.eyebrow i{width:7px;height:7px;border-radius:50%;background:#fff;animation:pu 1.6s ease-in-out infinite}
+@keyframes pu{50%{opacity:.3;transform:scale(.7)}}
+.hero h1{font-size:clamp(2.4rem,11vw,4.4rem);font-weight:900;line-height:1.05;letter-spacing:-1.5px}
+.hero h1 em{display:inline-block;font-style:normal;background:linear-gradient(100deg,#fff 30%,#8e8e96 60%,#fff);background-size:200%;-webkit-background-clip:text;background-clip:text;color:transparent;animation:sh 6s linear infinite}
+@keyframes sh{to{background-position:-200% 0}}
+.hero p{color:var(--mut);margin:14px auto 22px;font-size:1rem}
+.strip{display:grid;grid-template-columns:repeat(3,1fr);padding:14px 8px;margin-bottom:16px;border-radius:22px}
+.strip div{display:flex;flex-direction:column;align-items:center;gap:2px}
+.strip div+div{border-left:1px solid var(--stroke-soft)}
+.strip b{font-size:1.15rem;font-weight:800}
+.strip span{font-size:.65rem;letter-spacing:1.4px;text-transform:uppercase;color:var(--dim);font-weight:700}
+.search{padding:14px;margin-bottom:22px}
+.search-form{display:flex;flex-direction:column;gap:12px}
+.input-wrap{position:relative}
+.input-wrap>.i{position:absolute;left:18px;top:50%;transform:translateY(-50%);font-size:20px;color:var(--mut);pointer-events:none}
+.uid-input{width:100%;height:64px;font-family:var(--mono);font-size:1.2rem;font-weight:600;background:rgba(0,0,0,.35);border:1px solid var(--line);border-radius:15px;padding:0 118px 0 52px;outline:0;transition:.2s}
+.uid-input::placeholder{color:var(--dim);font-weight:500;font-size:1rem}
+.uid-input:focus{border-color:#fff;box-shadow:0 0 0 4px rgba(255,255,255,.14)}
+.paste-btn{position:absolute;right:8px;top:8px;bottom:8px;display:flex;align-items:center;gap:6px;padding:0 14px;border-radius:11px;border:1px solid var(--line);background:rgba(255,255,255,.08);font-size:.8rem;font-weight:700}
+.go-btn,.dl-btn,.retry{display:inline-flex;align-items:center;justify-content:center;gap:10px;background:linear-gradient(180deg,#fff,#cfcfcf);color:#000;font-weight:800;letter-spacing:1px;box-shadow:0 10px 30px -10px rgba(255,255,255,.35),inset 0 1px 0 #fff;transition:transform .15s}
+.go-btn{height:58px;border-radius:999px;width:100%;font-size:.95rem}
+.dl-btn,.retry{height:50px;padding:0 26px;border-radius:999px;font-size:.85rem}
+.go-btn:disabled{cursor:wait;background:linear-gradient(100deg,#8a8a8a 30%,#fff 50%,#8a8a8a 70%);background-size:200% 100%;animation:sh 1.4s linear infinite}
+button:active,.feat:active{transform:scale(.975)}
+.features{display:grid;grid-template-columns:repeat(2,1fr);gap:12px;text-align:left}
+.feat{padding:16px;border-radius:22px;min-width:0}
+.feat-ic{width:38px;height:38px;border-radius:12px;display:grid;place-items:center;background:rgba(255,255,255,.1);border:1px solid var(--line);margin-bottom:10px;font-size:18px}
+.feat h4{font-size:.9rem;font-weight:800}
+.feat p{font-size:.74rem;color:var(--mut);margin:2px 0 0}
+.error{padding:20px;max-width:640px;margin:0 auto 20px;text-align:center}
+.error-top{display:flex;gap:14px;align-items:flex-start;text-align:left;margin-bottom:16px}
+.error-top .i{font-size:28px;margin-top:2px}
+.error h4{font-size:1.05rem;font-weight:800}
+.error p{color:var(--mut);font-size:.9rem;word-break:break-word}
+.results{display:flex;flex-direction:column;gap:16px;max-width:1180px;margin:0 auto}
+.results>*{min-width:0}
+.profile{padding:22px}
+.lvl{display:inline-block;justify-self:start;width:max-content;background:var(--grad);color:#000;font-family:var(--mono);font-weight:800;font-size:.8rem;padding:6px 14px;border-radius:999px}
+.pname{font-size:2rem;font-weight:900;line-height:1.1;margin:12px 0 10px;word-break:break-word;letter-spacing:-.5px}
+.pname.long{font-size:1.5rem}
+.pname.xlong{font-size:1.15rem;word-break:break-word}
+.pills{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}
+.pill{display:inline-flex;align-items:center;gap:6px;padding:6px 12px;border-radius:999px;border:1px solid var(--line);background:rgba(255,255,255,.06);font-size:.74rem;font-weight:700;letter-spacing:.8px}
+.pill.prime,.pill.verified{color:#fff;border-color:rgba(255,255,255,.7);background:transparent}
+.uid-line{display:flex;align-items:center;gap:8px;color:var(--mut);font-size:.8rem;font-weight:700;letter-spacing:1.4px;text-transform:uppercase}
+.uid-line b{font-family:var(--mono);color:#fff;font-size:1rem;letter-spacing:.5px}
+.mini-copy{width:34px;height:34px;border-radius:10px;border:1px solid var(--line);background:rgba(255,255,255,.07);display:inline-grid;place-items:center;flex:none}
+.stats{display:grid;grid-template-columns:repeat(2,1fr);gap:12px;margin-top:18px}
+.stat{padding:14px;border-radius:18px;background:rgba(0,0,0,.3);border:1px solid var(--stroke-soft);display:flex;flex-direction:column;gap:2px;min-width:0}
+.stat-ic{font-size:18px;margin-bottom:4px;color:var(--mut)}
+.stat small{font-size:.65rem;letter-spacing:1.4px;text-transform:uppercase;color:var(--dim);font-weight:700}
+.stat b{font-family:var(--mono);font-size:1.1rem;font-weight:800;word-break:normal;overflow-wrap:normal;white-space:nowrap}
+.bio{padding:18px 20px;position:relative}
+.bio h3,.sec-h{font-size:.72rem;letter-spacing:1.8px;text-transform:uppercase;color:var(--dim);font-weight:800;margin-bottom:10px}
+.bio p{color:var(--mut);padding-right:44px;word-break:break-word;white-space:pre-wrap;font-size:.92rem}
+.bio .mini-copy{position:absolute;right:16px;top:14px}
+.cards{display:grid;grid-template-columns:1fr;gap:16px}
+.card{padding:20px;min-width:0}
+.card-h{display:flex;align-items:center;gap:12px;margin-bottom:14px}
+.card-ic{width:36px;height:36px;border-radius:11px;display:grid;place-items:center;background:rgba(255,255,255,.1);border:1px solid var(--line);font-size:17px}
+.card-h h3{font-size:.95rem;font-weight:800;letter-spacing:.3px}
+.tier{font-size:1.5rem;font-weight:900;line-height:1.15;word-break:break-word}
+.pts{font-family:var(--mono);color:var(--mut);font-size:.85rem;margin:2px 0 8px}
+.big-name{font-size:1.25rem;font-weight:800;margin-bottom:6px;word-break:break-word}
+.pair{display:flex;justify-content:space-between;align-items:baseline;gap:14px;padding:12px 0;border-bottom:1px solid rgba(255,255,255,.07)}
+.pair:last-child{border-bottom:0}
+.k{font-size:.7rem;text-transform:uppercase;letter-spacing:1.4px;color:rgba(255,255,255,.52);font-weight:700;flex:none}
+.v{font-family:var(--mono);font-size:.95rem;font-weight:600;text-align:right;word-break:break-word;min-width:0}
+.armory{padding:20px}
+.gear{display:grid;grid-template-columns:1fr;gap:12px;margin-bottom:16px}
+.gear-box{padding:14px;border-radius:16px;background:rgba(0,0,0,.3);border:1px solid var(--stroke-soft)}
+.gear-box>b{display:block;font-size:.78rem;letter-spacing:1.4px;text-transform:uppercase;margin-bottom:10px}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.gchip{padding:5px 10px;border-radius:999px;border:1px solid var(--line);background:rgba(255,255,255,.08);font-family:var(--mono);font-size:.72rem;font-weight:600}
+.empty{color:var(--dim);font-size:.8rem}
+.fids{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}
+.fid{padding:12px;border-radius:14px;background:rgba(0,0,0,.3);border:1px solid var(--stroke-soft);min-width:0}
+.fid small{display:block;font-size:.62rem;letter-spacing:1.3px;text-transform:uppercase;color:var(--dim);font-weight:700;margin-bottom:3px}
+.fid b{font-family:var(--mono);font-size:.85rem;word-break:break-word}
+.explorer{padding:20px;display:flex;flex-direction:column;gap:16px}
+.dl-ic{width:46px;height:46px;border-radius:14px;display:grid;place-items:center;background:rgba(255,255,255,.1);border:1px solid var(--line);font-size:22px}
+.dl-title{font-size:1.1rem;font-weight:800}
+.dl-sub{color:var(--mut);font-size:.85rem;margin:2px 0 10px}
+.dl-meta{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:.72rem;color:var(--dim);letter-spacing:1px;text-transform:uppercase;font-weight:700}
+.dl-meta b{color:#fff;font-family:var(--mono);letter-spacing:0;text-transform:none}
+.loading{position:fixed;inset:0;z-index:50;background:rgba(0,0,0,.72);display:flex;align-items:center;justify-content:center;overflow:hidden}
+.loader-box{position:relative;z-index:2;width:min(92vw,380px);padding:28px 22px;text-align:center}
+.stage{position:relative;width:150px;height:150px;margin:0 auto 12px}
+.halo{position:absolute;inset:14px;border-radius:50%;background:radial-gradient(circle,rgba(255,255,255,.22),transparent 70%)}
+.orbit{position:absolute;inset:2px;border:1px dashed rgba(255,255,255,.4);border-radius:50%;animation:rot 9s linear infinite}
+.orbit.two{inset:16px;animation-duration:7s;animation-direction:reverse}
+@keyframes rot{to{transform:rotate(360deg)}}
+svg.ring{position:absolute;inset:0;width:100%;height:100%;transform:rotate(-90deg)}
+.track{fill:none;stroke:rgba(255,255,255,.14);stroke-width:3}
+.fill{fill:none;stroke:#fff;stroke-width:3;stroke-linecap:round;stroke-dasharray:100;stroke-dashoffset:100;transition:stroke-dashoffset .25s}
+.core{position:absolute;inset:0;display:grid;place-items:center;font-size:34px}
+.percent{font-family:var(--mono);font-weight:800;font-size:2rem}
+.load-name{font-size:.78rem;font-weight:800;letter-spacing:2px;text-transform:uppercase;color:var(--mut)}
+.load-step{font-size:.85rem;color:var(--mut);min-height:1.4em;margin-top:4px}
+.load-step.swap{animation:sw .4s}
+@keyframes sw{from{opacity:0;transform:translateY(6px)}}
+.wave{display:flex;gap:4px;justify-content:center;align-items:center;height:30px;margin:14px 0 10px}
+.wave i{width:4px;height:6px;border-radius:2px;background:#fff;animation:wv 1s ease-in-out infinite}
+@keyframes wv{50%{height:28px}}
+.load-hint{font-size:.72rem;color:var(--dim)}
+.spark{position:absolute;bottom:-10px;width:3px;height:3px;border-radius:50%;background:#fff;opacity:.7;animation:up linear infinite;pointer-events:none}
+@keyframes up{to{transform:translateY(-110vh);opacity:0}}
+.ripple{position:absolute;width:20px;height:20px;margin:-10px 0 0 -10px;border:1px solid #fff;border-radius:50%;pointer-events:none;animation:rp .9s ease-out forwards}
+@keyframes rp{to{transform:scale(8);opacity:0}}
+.toast{position:fixed;left:50%;bottom:calc(24px + env(safe-area-inset-bottom));transform:translate(-50%,30px);opacity:0;pointer-events:none;z-index:60;padding:12px 20px;border-radius:999px;background:rgba(20,20,20,.94);border:1px solid var(--line);font-size:.85rem;font-weight:700;transition:.3s;max-width:92vw;text-align:center;-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px)}
+.toast.show{opacity:1;transform:translate(-50%,0)}
+.toast.err{border-color:rgba(255,255,255,.75)}
+.anim-off,body.tab-off *{animation-play-state:paused!important}
+@media(max-width:767px){.glass,.app-header,.toast{-webkit-backdrop-filter:none;backdrop-filter:none}.glass{background:rgba(24,24,24,.78)}.app-header{background:rgba(0,0,0,.92)}}
+@media(min-width:700px){main{padding-left:24px;padding-right:24px}.cards{grid-template-columns:repeat(2,1fr)}.fids{grid-template-columns:repeat(4,1fr)}.gear{grid-template-columns:repeat(3,1fr)}}
+@media(min-width:1024px){main{max-width:1180px;margin:0 auto;padding-top:36px}.header-in{max-width:1180px;margin:0 auto;padding-left:24px}.features{grid-template-columns:repeat(4,1fr);margin-top:8px}.feat{border-radius:var(--lg);padding:14px 16px}.cards{grid-template-columns:repeat(3,1fr)}.fids{grid-template-columns:repeat(7,1fr)}.profile{display:grid;grid-template-columns:1fr minmax(300px,380px);column-gap:28px;align-items:start}.profile>*{grid-column:1}.profile .stats{grid-column:2;grid-row:1/6;margin-top:0;align-self:center}.pname{font-size:2.6rem}.pname.long{font-size:1.9rem}.pname.xlong{font-size:1.4rem}.explorer{flex-direction:row;align-items:center}.dl-txt{flex:1}.dl-btn{margin-left:auto}.hero p{font-size:1.05rem}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
+</style></head>
+<body><svg width="0" height="0" style="position:absolute" aria-hidden="true"><symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></symbol><symbol id="i-clip" viewBox="0 0 24 24"><rect x="8" y="2" width="8" height="4" rx="1"/><path d="M16 4h2a2 2 0 012 2v14a2 2 0 01-2 2H6a2 2 0 01-2-2V6a2 2 0 012-2h2"/></symbol><symbol id="i-arrow" viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></symbol><symbol id="i-trophy" viewBox="0 0 24 24"><path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 01-10 0zM17 5h3v2a3 3 0 01-3 3M7 5H4v2a3 3 0 003 3"/></symbol><symbol id="i-swords" viewBox="0 0 24 24"><path d="M14.5 17.5L3 6V3h3l11.5 11.5M13 19l6-6M16 16l4 4M19 21l2-2"/></symbol><symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0116 0"/></symbol><symbol id="i-paw" viewBox="0 0 24 24"><circle cx="7" cy="10" r="2"/><circle cx="17" cy="10" r="2"/><circle cx="10" cy="5.5" r="2"/><circle cx="14" cy="5.5" r="2"/><path d="M12 12c-3 0-6 3-6 6 0 2 2 3 6 3s6-1 6-3c0-3-3-6-6-6z"/></symbol><symbol id="i-users" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2 21a7 7 0 0114 0M16 4.5a3.5 3.5 0 010 7M22 21a7 7 0 00-4-6.3"/></symbol><symbol id="i-crown" viewBox="0 0 24 24"><path d="M3 8l4 4 5-7 5 7 4-4-2 11H5z"/></symbol><symbol id="i-heart" viewBox="0 0 24 24"><path d="M12 21s-8-5-8-11a4.5 4.5 0 018-2.7A4.5 4.5 0 0120 10c0 6-8 11-8 11z"/></symbol><symbol id="i-star" viewBox="0 0 24 24"><path d="M12 3l2.8 5.7 6.2.9-4.5 4.4 1 6.2L12 17.3 6.5 20.2l1-6.2L3 9.6l6.2-.9z"/></symbol><symbol id="i-file" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8zM14 2v6h6M9 13h6M9 17h6"/></symbol><symbol id="i-alert" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v6M12 16.5v.5"/></symbol><symbol id="i-copy" viewBox="0 0 24 24"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15V5a2 2 0 012-2h10"/></symbol><symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/></symbol><symbol id="i-db" viewBox="0 0 24 24"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 1.7 3.6 3 8 3s8-1.3 8-3V5M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/></symbol></svg>
+<div class="bg"><span class="orb o1"></span><span class="orb o2"></span><span class="orb o3"></span></div>
+<header class="app-header"><div class="header-in"><a class="brand" href="/"><div class="brand-ic"><svg class="i"><use href="#i-search"/></svg></div><div class="brand-txt"><span class="brand-name">UID <b>Checker</b></span><small>FREE FIRE INSPECTOR</small></div></a></div></header>
+<main>
+<section class="hero" id="hero">
+<div class="eyebrow"><i></i>Instant UID Lookup</div>
+<h1>Free Fire<br><em>UID Checker</em></h1>
+<p>Enter any UID and get the complete player report in seconds.</p>
+<div class="strip glass"><div><b>100+</b><span>Fields</span></div><div><b>Live</b><span>Data</span></div><div><b>Fast</b><span>Lookup</span></div></div>
+<div class="search glass"><form class="search-form" id="search-form" autocomplete="off"><div class="input-wrap"><svg class="i"><use href="#i-search"/></svg><input id="uid-input" class="uid-input" type="text" inputmode="numeric" pattern="[0-9]*" placeholder="Enter Free Fire UID" autocomplete="off" required><button type="button" class="paste-btn" id="btn-paste"><svg class="i"><use href="#i-clip"/></svg>Paste</button></div><button type="submit" class="go-btn" id="btn-search"><span>CHECK INFO</span><svg class="i"><use href="#i-arrow"/></svg></button></form></div>
+<div class="features" id="features"><div class="feat glass"><div class="feat-ic"><svg class="i"><use href="#i-trophy"/></svg></div><h4>Rank Tracking</h4><p>BR and CS ranks at a glance</p></div><div class="feat glass"><div class="feat-ic"><svg class="i"><use href="#i-users"/></svg></div><h4>Guild Details</h4><p>Guild and leader info</p></div><div class="feat glass"><div class="feat-ic"><svg class="i"><use href="#i-shield"/></svg></div><h4>Full Armory</h4><p>Weapons, outfits, skills</p></div><div class="feat glass"><div class="feat-ic"><svg class="i"><use href="#i-db"/></svg></div><h4>Raw Data Export</h4><p>Every field in one file</p></div></div>
+</section>
+<section class="error glass hidden" id="error"><div class="error-top"><svg class="i"><use href="#i-alert"/></svg><div><h4 id="error-title">Lookup Failed</h4><p id="error-message">Player not found.</p></div></div><button class="retry" onclick="handleSearch()">Try Again</button></section>
+<section class="results hidden" id="results">
+<div class="profile glass"><div class="lvl" id="level-badge">LV. 0</div><h2 class="pname" id="player-name">-</h2><div class="pills"><span class="pill"><span id="region-flag">🌐</span><span id="region-name">GLOBAL</span></span><span class="pill prime hidden" id="prime-pill">Prime</span><span class="pill verified hidden" id="vbadge-pill">Verified</span></div><div class="uid-line">UID <b id="player-uid">-</b><button class="mini-copy" onclick="copyUid()"><svg class="i"><use href="#i-copy"/></svg></button></div><div class="stats"><div class="stat"><span class="stat-ic h"><svg class="i"><use href="#i-heart"/></svg></span><small>Likes</small><b id="player-likes">0</b></div><div class="stat"><span class="stat-ic s"><svg class="i"><use href="#i-star"/></svg></span><small>EXP</small><b id="player-exp">0</b></div></div></div>
+<div class="bio glass"><h3>Bio / Signature</h3><p id="player-signature">-</p><button class="mini-copy" onclick="copyBio()"><svg class="i"><use href="#i-copy"/></svg></button></div>
+<div class="cards"><article class="card glass c-br"><div class="card-h"><span class="card-ic"><svg class="i"><use href="#i-trophy"/></svg></span><h3>Battle Royale</h3></div><div class="tier" id="br-tier-name">-</div><div class="pts" id="br-points">-</div><div class="pairs"><div class="pair"><span class="k">Current Rank</span><b class="v" id="br-current-rank">-</b></div><div class="pair"><span class="k">Max Rank</span><b class="v" id="br-max-rank">-</b></div><div class="pair"><span class="k">Rank Visibility</span><b class="v" id="br-show-status">-</b></div></div></article><article class="card glass c-cs"><div class="card-h"><span class="card-ic"><svg class="i"><use href="#i-swords"/></svg></span><h3>Clash Squad</h3></div><div class="tier" id="cs-tier-name">-</div><div class="pts" id="cs-points">-</div><div class="pairs"><div class="pair"><span class="k">Current Rank</span><b class="v" id="cs-current-rank">-</b></div><div class="pair"><span class="k">Max Rank</span><b class="v" id="cs-max-rank">-</b></div><div class="pair"><span class="k">Peak Points</span><b class="v" id="cs-peak-points">-</b></div><div class="pair"><span class="k">Rank Visibility</span><b class="v" id="cs-show-status">-</b></div></div></article><article class="card glass c-meta"><div class="card-h"><span class="card-ic"><svg class="i"><use href="#i-user"/></svg></span><h3>Account Info</h3></div><div class="pairs"><div class="pair"><span class="k">Season</span><b class="v" id="meta-season-id">-</b></div><div class="pair"><span class="k">Account Type</span><b class="v" id="meta-account-type">-</b></div><div class="pair"><span class="k">Credit Score</span><b class="v" id="meta-credit-score">-</b></div><div class="pair"><span class="k">Release Version</span><b class="v" id="meta-release-version">-</b></div><div class="pair"><span class="k">Gender</span><b class="v" id="meta-gender">-</b></div><div class="pair"><span class="k">Language</span><b class="v" id="meta-language">-</b></div><div class="pair"><span class="k">Preferred Mode</span><b class="v" id="meta-mode-prefer">-</b></div><div class="pair"><span class="k">Time Active</span><b class="v" id="meta-time-active">-</b></div></div></article><article class="card glass c-pet"><div class="card-h"><span class="card-ic"><svg class="i"><use href="#i-paw"/></svg></span><h3>Pet</h3></div><div class="big-name" id="pet-name">-</div><div class="pairs"><div class="pair"><span class="k">Pet ID</span><b class="v" id="pet-id">-</b></div><div class="pair"><span class="k">Level</span><b class="v" id="pet-level">-</b></div><div class="pair"><span class="k">EXP</span><b class="v" id="pet-exp">-</b></div><div class="pair"><span class="k">Skin ID</span><b class="v" id="pet-skin-id">-</b></div><div class="pair"><span class="k">Skill ID</span><b class="v" id="pet-skill-id">-</b></div><div class="pair"><span class="k">Status</span><b class="v" id="pet-is-selected">-</b></div></div></article><article class="card glass c-guild"><div class="card-h"><span class="card-ic"><svg class="i"><use href="#i-users"/></svg></span><h3>Guild</h3></div><div class="big-name" id="guild-name">-</div><div class="pairs"><div class="pair"><span class="k">Guild ID</span><b class="v" id="guild-id">-</b></div><div class="pair"><span class="k">Level</span><b class="v" id="guild-level">-</b></div><div class="pair"><span class="k">Members</span><b class="v" id="guild-members">-</b></div><div class="pair"><span class="k">Owner ID</span><b class="v" id="guild-owner-id">-</b></div></div></article><article class="card glass c-lead"><div class="card-h"><span class="card-ic"><svg class="i"><use href="#i-crown"/></svg></span><h3>Guild Leader</h3></div><div class="big-name" id="leader-name">-</div><div class="pairs"><div class="pair"><span class="k">UID</span><b class="v" id="leader-uid">-</b></div><div class="pair"><span class="k">Level</span><b class="v" id="leader-level">-</b></div><div class="pair"><span class="k">Likes</span><b class="v" id="leader-likes">-</b></div><div class="pair"><span class="k">Region</span><b class="v" id="leader-region">-</b></div><div class="pair"><span class="k">Battle Royale</span><b class="v" id="leader-br">-</b></div><div class="pair"><span class="k">Clash Squad</span><b class="v" id="leader-cs">-</b></div><div class="pair"><span class="k">Created</span><b class="v" id="leader-created">-</b></div><div class="pair"><span class="k">Last Login</span><b class="v" id="leader-login">-</b></div></div></article></div>
+<div class="armory glass"><h3 class="sec-h">Armory, Wardrobe and Fashion IDs</h3><div class="gear"><div class="gear-box"><b>Weapons</b><div class="chips" id="weapons-chips"></div></div><div class="gear-box"><b>Outfits</b><div class="chips" id="outfits-chips"></div></div><div class="gear-box"><b>Skills</b><div class="chips" id="skills-chips"></div></div></div><div class="fids"><div class="fid"><small>Avatar</small><b id="fid-avatar">-</b></div><div class="fid"><small>Banner</small><b id="fid-banner">-</b></div><div class="fid"><small>Booyah Pass</small><b id="fid-bpid">-</b></div><div class="fid"><small>BP Badges</small><b id="fid-bpbadges">-</b></div><div class="fid"><small>Pin</small><b id="fid-pin">-</b></div><div class="fid"><small>Badge</small><b id="fid-badge">-</b></div><div class="fid"><small>Head</small><b id="fid-head">-</b></div><div class="fid"><small>Mask</small><b id="fid-mask">-</b></div><div class="fid"><small>Face Paint</small><b id="fid-facepaint">-</b></div><div class="fid"><small>Top</small><b id="fid-top">-</b></div><div class="fid"><small>Bottom</small><b id="fid-bottom">-</b></div><div class="fid"><small>Shoe</small><b id="fid-shoe">-</b></div><div class="fid"><small>Animation</small><b id="fid-animation">-</b></div><div class="fid"><small>Transform</small><b id="fid-transform">-</b></div></div></div>
+<div class="explorer glass"><div class="dl-ic"><svg class="i"><use href="#i-file"/></svg></div><div class="dl-txt"><h3 class="dl-title">All Database Fields</h3><p class="dl-sub">Every raw field returned by the server, saved in one text file.</p><div class="dl-meta"><span>File name <b id="dl-file-name">-</b></span><span>Fields <b id="dl-count">0</b></span></div></div><button class="dl-btn" onclick="downloadFields()">Download File</button></div>
+</section>
+</main>
+<section class="loading hidden" id="loading" role="status" aria-live="polite"><div class="loader-box glass"><div class="stage"><div class="halo"></div><div class="orbit"></div><div class="orbit two"></div><svg class="ring" viewBox="0 0 100 100"><circle class="track" cx="50" cy="50" r="47"/><circle class="fill" id="ringFill" cx="50" cy="50" r="47" pathLength="100"/></svg><div class="core"><svg class="i"><use href="#i-search"/></svg></div></div><div class="percent" id="loadPct">0%</div><div class="load-name" id="loadName">Searching player</div><div class="load-step" id="loadStep"></div><div class="wave"></div><p class="load-hint">Fetching live data. The first request can take a little longer. Tap anywhere to play.</p></div></section>
+<div class="toast" id="toast"></div>
+<script>const API_BASE = "https://auraffxserverinfocheckerapi.onrender.com";
+let currentPlayerData = null, allFields = {};
+const $ = id => document.getElementById(id);
+const safeText = (id, t) => { const e = $(id); if (e) e.textContent = t; };
+const has = v => v !== undefined && v !== null && v !== "";
+const num = v => has(v) ? Number(v).toLocaleString() : "-";
+
+let toastTimer;
+function showToast(msg, isErr){
+  const t = $("toast"); t.textContent = msg; t.classList.toggle("err", !!isErr); t.classList.add("show");
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove("show"), 2400);
+}
+function copyToClipboard(text, okMsg){
+  const fallback = () => {
+    try{
+      const ta = document.createElement("textarea"); ta.value = text; ta.style.cssText = "position:fixed;opacity:0;top:0";
+      document.body.appendChild(ta); ta.focus(); ta.select();
+      const ok = document.execCommand("copy"); document.body.removeChild(ta);
+      showToast(ok ? (okMsg || "Copied!") : "Copy failed", !ok);
+    }catch(e){ showToast("Copy failed", true); }
+  };
+  if(navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(text).then(() => showToast(okMsg || "Copied!")).catch(fallback);
+  else fallback();
+}
+
+function applyPasted(raw){
+  const d = String(raw || "").replace(/\D/g, "");
+  if(!d) return false;
+  $("uid-input").value = d; showToast("Pasted: " + d); executeAudit(d);
+  return true;
+}
+async function pasteFromClipboard(){
+  const inp = $("uid-input");
+  try{
+    if(!navigator.clipboard || !navigator.clipboard.readText) throw 0;
+    const t = await navigator.clipboard.readText();
+    if(!applyPasted(t)) showToast("No numeric UID in clipboard", true);
+  }catch(e){ inp.focus(); showToast("Long-press the box and tap Paste", true); }
+}
+
+document.addEventListener("DOMContentLoaded", () => {
+  fetch(API_BASE + "/health").catch(() => {});
+  $("search-form").addEventListener("submit", e => { e.preventDefault(); handleSearch(); });
+  $("btn-paste").addEventListener("click", pasteFromClipboard);
+  $("uid-input").addEventListener("paste", e => {
+    const t = (e.clipboardData || window.clipboardData)?.getData("text") || "";
+    if(t){ e.preventDefault(); if(!applyPasted(t)) showToast("No numeric UID found", true); }
+  });
+  try{ const u = new URLSearchParams(location.search).get("uid"); if(u){ $("uid-input").value = u; executeAudit(u); } }catch(e){}
+});
+
+window.handleSearch = () => { const u = $("uid-input").value.trim(); if(u) executeAudit(u); };
+window.newSearch = () => {
+  $("results").classList.add("hidden"); $("features").classList.remove("hidden");
+  $("uid-input").value = ""; window.scrollTo({top:0, behavior:"smooth"});
+  try{ const u = new URL(location.href); u.searchParams.delete("uid"); history.replaceState({}, "", u); }catch(e){}
+};
+
+async function executeAudit(uid){
+  const clean = String(uid).replace(/\D/g, "");
+  if(clean.length < 5){ displayError("Invalid UID", "Please enter a valid numeric Free Fire UID."); return; }
+  hideError(); $("features").classList.add("hidden"); $("results").classList.add("hidden"); $("loading").classList.remove("hidden");
+  $("btn-search").disabled = true;
+
+  const ctrl = new AbortController(); const to = setTimeout(() => ctrl.abort(), 70000);
+  try{
+    const res = await fetch(`${API_BASE}/api/player?uid=${encodeURIComponent(clean)}`, {headers:{Accept:"application/json"}, signal:ctrl.signal});
+    let data = null; try{ data = await res.json(); }catch(e){}
+    if(res.status === 429) throw new Error("High traffic. Please wait 3 seconds and retry.");
+    if(!res.ok || !data || data.success === false) throw new Error((data && data.error) || "Player record not found.");
+    currentPlayerData = data;
+    renderFullProfile(data);
+    try{ const u = new URL(location.href); u.searchParams.set("uid", clean); history.replaceState({}, "", u); }catch(e){}
+  }catch(err){
+    $("features").classList.remove("hidden");
+    displayError("Lookup Failed", err.name === "AbortError" ? "The server took too long to respond. Please try again." : (err.message || "Unable to reach server."));
+  }finally{
+    clearTimeout(to); $("loading").classList.add("hidden"); $("btn-search").disabled = false;
+  }
+}
+
+function renderFullProfile(data){
+  const p = data.player || data;
+  const name = p.name || p.nickname || "Unknown Player";
+  safeText("level-badge", "LV. " + (has(p.level) ? p.level : 0));
+  safeText("player-name", name);
+  { const n = $("player-name"), L = Array.from(name).length; n.classList.toggle("long", L > 14 && L <= 22); n.classList.toggle("xlong", L > 22); }
+  safeText("player-uid", p.uid || "N/A");
+  safeText("region-flag", p.region_flag || "🌐");
+  safeText("region-name", String(p.region_name || p.region || "GLOBAL").toUpperCase());
+
+  const prime = $("prime-pill");
+  if(p.prime_level > 0){ prime.classList.remove("hidden"); prime.textContent = "Prime Lv. " + p.prime_level; } else prime.classList.add("hidden");
+  $("vbadge-pill").classList.toggle("hidden", !(p.celebrity_status || p.is_celebrity));
+
+  safeText("player-likes", has(p.likes) ? num(p.likes) : "0");
+  safeText("player-exp", has(p.exp) ? num(p.exp) : "0");
+  safeText("player-signature", p.signature || p.bio || "No signature set");
+
+  const br = p.battle_royale || {};
+  safeText("br-tier-name", br.tier || p.br_rank || "Unranked");
+  safeText("br-points", has(br.points) ? num(br.points) + " pts" : "0 pts");
+  safeText("br-current-rank", br.current_rank || br.tier || "-");
+  safeText("br-max-rank", br.max_rank || "-");
+  safeText("br-show-status", br.show_rank ? "Public" : "Private");
+
+  const cs = p.clash_squad || {};
+  safeText("cs-tier-name", cs.tier || p.cs_rank || "Unranked");
+  safeText("cs-points", has(cs.points) ? num(cs.points) + " Stars" : "0 Stars");
+  safeText("cs-current-rank", cs.current_rank || cs.tier || "-");
+  safeText("cs-max-rank", cs.max_rank || "-");
+  safeText("cs-peak-points", has(cs.peak_points) ? num(cs.peak_points) + " pts" : "-");
+  safeText("cs-show-status", cs.show_rank ? "Public" : "Private");
+
+  safeText("meta-season-id", has(p.season_id) ? "Season #" + p.season_id : "-");
+  safeText("meta-account-type", has(p.account_type) ? "Type " + p.account_type : "Standard");
+  const cr = p.credit_score || p.honor_score; safeText("meta-credit-score", cr ? cr + " / 100" : "100 / 100");
+  safeText("meta-release-version", p.release_version || p.most_recent_ob || "Latest");
+  safeText("meta-gender", p.gender === 1 ? "Male" : p.gender === 2 ? "Female" : (p.gender || "Not specified"));
+  safeText("meta-language", p.language || "English");
+  safeText("meta-mode-prefer", p.mode_prefer || "All modes");
+  safeText("meta-time-active", p.time_active || "Flexible");
+
+  const pet = p.pet || {};
+  if(pet.id || pet.name){
+    safeText("pet-name", pet.name || "Unnamed Pet"); safeText("pet-id", pet.id || "-");
+    safeText("pet-level", has(pet.level) ? "Lv. " + pet.level : "-"); safeText("pet-exp", has(pet.exp) ? num(pet.exp) : "-");
+    safeText("pet-skin-id", pet.skin_id || "-"); safeText("pet-skill-id", pet.skill_id || "-");
+    safeText("pet-is-selected", pet.is_selected ? "Active" : "Inactive"); safeText("pet-status-label", "Active companion");
+  } else {
+    safeText("pet-name", "No Active Pet");
+    ["pet-id","pet-level","pet-exp","pet-skin-id","pet-skill-id"].forEach(i => safeText(i, "-"));
+    safeText("pet-is-selected", "None"); safeText("pet-status-label", "None equipped");
+  }
+
+  const g = p.guild || {};
+  if(g.name || g.id){
+    safeText("guild-name", g.name || "Unnamed Guild"); safeText("guild-id", g.id || "-");
+    safeText("guild-level", has(g.level) ? "Level " + g.level : "-");
+    safeText("guild-members", has(g.member_count) && has(g.capacity) ? `${g.member_count} / ${g.capacity}` : "-");
+    safeText("guild-owner-id", g.owner_id || g.leader_uid || "-"); safeText("guild-status-label", "Official member");
+    safeText("leader-name", g.leader_name || "No leader info"); safeText("leader-uid", g.leader_uid || "-");
+    safeText("leader-level", has(g.leader_level) ? "Lv. " + g.leader_level : "-");
+    safeText("leader-likes", has(g.leader_likes) ? num(g.leader_likes) : "-");
+    safeText("leader-region", g.leader_region || "-");
+    safeText("leader-br", g.leader_br_points ? g.leader_br_points + " pts" : (g.leader_br_rank || "-"));
+    safeText("leader-cs", g.leader_cs_points ? g.leader_cs_points + " pts" : (g.leader_cs_rank || "-"));
+    safeText("leader-created", g.leader_created_at || "-"); safeText("leader-login", g.leader_last_login || "-");
+  } else {
+    safeText("guild-name", "No Guild (Solo)"); safeText("guild-status-label", "Unaffiliated");
+    ["guild-id","guild-level","guild-members","guild-owner-id","leader-uid","leader-level","leader-likes","leader-region","leader-br","leader-cs","leader-created","leader-login"].forEach(i => safeText(i, "-"));
+    safeText("leader-name", "No leader info");
+  }
+
+  const eq = p.equipment || {};
+  renderChips("weapons-chips", eq.weapons, "Weapon");
+  renderChips("outfits-chips", eq.outfits, "Outfit");
+  renderChips("skills-chips", eq.skills, "Skill");
+  const fm = {avatar:"avatar_id",banner:"banner_id",bpid:"bp_id",bpbadges:"bp_badges",pin:"pin_id",badge:"badge_id",head:"head_id",mask:"mask_id",facepaint:"face_paint_id",top:"top_id",bottom:"bottom_id",shoe:"shoe_id",animation:"animation_id",transform:"transform_animation_id"};
+  Object.keys(fm).forEach(k => { const v = k === "transform" && !has(eq.transform_animation_id) ? eq.transform_id : eq[fm[k]]; safeText("fid-" + k, has(v) ? v : "-"); });
+
+  allFields = p.all_fields || p.full_properties || {};
+  $("dl-count").textContent = Object.keys(allFields).length;
+  $("dl-file-name").textContent = ($("player-uid").textContent || "uid") + ".txt";
+
+  $("results").classList.remove("hidden");
+  requestAnimationFrame(() => $("results").scrollIntoView({behavior:"smooth", block:"start", inline:"nearest"}));
+}
+
+function renderChips(id, list, prefix){
+  const box = $(id); box.innerHTML = "";
+  if(Array.isArray(list) && list.length){
+    list.forEach(x => { const s = document.createElement("span"); s.className = "gchip"; s.textContent = `${prefix} #${x}`; box.appendChild(s); });
+  } else {
+    const s = document.createElement("span"); s.className = "empty"; s.textContent = "Nothing recorded"; box.appendChild(s);
+  }
+}
+
+window.downloadFields = () => {
+  const uid = $("player-uid").textContent || "uid";
+  const keys = Object.keys(allFields).sort();
+  const lines = [`Free Fire Player UID: ${uid}`, `Player: ${$("player-name").textContent}`, `Total fields: ${keys.length}`, "=".repeat(40)];
+  keys.forEach(k => { const v = allFields[k]; lines.push(`${k}: ${(v !== null && typeof v === "object") ? JSON.stringify(v) : String(v)}`); });
+  const text = lines.join("\n"), fname = `${uid}.txt`;
+  try{
+    const url = URL.createObjectURL(new Blob([text], {type:"text/plain;charset=utf-8"}));
+    const a = document.createElement("a"); a.href = url; a.download = fname; a.style.display = "none";
+    document.body.appendChild(a); a.click(); document.body.removeChild(a);
+    setTimeout(() => URL.revokeObjectURL(url), 4000);
+    showToast("Download started: " + fname);
+  }catch(e){ copyToClipboard(text, "Download blocked. Fields copied instead."); }
+};
+
+window.copyUid = () => { const u = $("player-uid").textContent; if(u && u !== "0" && u !== "N/A") copyToClipboard(u, "UID copied!"); };
+window.copyBio = () => copyToClipboard($("player-signature").textContent, "Bio copied!");
+window.sharePlayerLink = () => {
+  const u = $("player-uid").textContent; if(!u || u === "0" || u === "N/A") return;
+  let base = ""; try{ base = location.origin + location.pathname; if(!/^https?:/.test(base)) base = ""; }catch(e){}
+  copyToClipboard(base ? `${base}?uid=${u}` : u, base ? "Link copied!" : "UID copied!");
+};
+
+function displayError(title, msg){ $("error-title").textContent = title; $("error-message").textContent = msg; $("error").classList.remove("hidden"); $("error").scrollIntoView({behavior:"smooth", block:"center"}); }
+function hideError(){ $("error").classList.add("hidden"); }</script>
+<script>(function(){
+  const box=document.getElementById("loading"); if(!box) return;
+  const STEPS=["Connecting to server","Searching player","Reading rank and guild","Opening the armory","Calculating account value","Almost there"];
+  const wave=box.querySelector(".wave");
+  for(let i=0;i<13;i++){const b=document.createElement("i");b.style.animationDelay=`${-(i%7)*0.13}s`;wave.appendChild(b);}
+  for(let i=0;i<14;i++){const d=document.createElement("span");d.className="spark";d.style.left=`${(i*37+5)%100}%`;d.style.animationDuration=`${5+(i%5)}s`;d.style.animationDelay=`${-i*0.7}s`;box.appendChild(d);}
+  box.addEventListener("pointerdown",e=>{const r=document.createElement("span");r.className="ripple";r.style.left=e.clientX+"px";r.style.top=e.clientY+"px";r.addEventListener("animationend",()=>r.remove());box.appendChild(r);setTimeout(()=>r.remove(),900);});
+  const pct=document.getElementById("loadPct"),ring=document.getElementById("ringFill"),stepEl=document.getElementById("loadStep");
+  function setP(p){pct.textContent=Math.floor(p)+"%";ring.style.strokeDashoffset=100-p;}
+  function setStep(t){if(stepEl.textContent===t)return;stepEl.textContent=t;stepEl.classList.remove("swap");void stepEl.offsetWidth;stepEl.classList.add("swap");}
+  let timer=null;
+  function start(){
+    clearInterval(timer);document.body.classList.add("busy");setP(0);setStep(STEPS[0]);
+    const t0=Date.now();
+    timer=setInterval(()=>{const t=(Date.now()-t0)/1000;setP(Math.min(99,90*(1-Math.exp(-t/6))+9*(1-Math.exp(-t/60))));setStep(STEPS[Math.min(STEPS.length-1,Math.floor(t/2.5))]);},200);
+  }
+  function stop(){clearInterval(timer);document.body.classList.remove("busy");}
+  new MutationObserver(()=>{box.classList.contains("hidden")?stop():start();}).observe(box,{attributes:true,attributeFilter:["class"]});
+})();</script>
+<script>(function(){
+  if(!("IntersectionObserver" in window)) return;
+  const io=new IntersectionObserver(es=>es.forEach(e=>e.target.classList.toggle("anim-off",!e.isIntersecting)),{rootMargin:"60px"});
+  document.querySelectorAll(".go-btn,.dl-btn,.hero h1 em,.eyebrow i").forEach(el=>io.observe(el));
+  document.addEventListener("visibilitychange",()=>document.body.classList.toggle("tab-off",document.hidden));
+})();</script>
+</body></html>

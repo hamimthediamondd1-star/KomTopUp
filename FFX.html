@@ -3087,29 +3087,43 @@ window.addEventListener('load', function(){ if (typeof syncAccountLinks === 'fun
       if(clean(o.points)) card.appendChild(mk('em','','পয়েন্ট: '+o.points));
       if(clean(o.current_rank)) card.appendChild(mk('em','','র‍্যাঙ্ক: '+o.current_rank));
       if(clean(o.max_rank)) card.appendChild(mk('em','','Max: '+o.max_rank));
+      if(clean(o.peak_points)) card.appendChild(mk('em','','Peak: '+o.peak_points));
+      if(o.show_rank!==undefined&&o.show_rank!==null) card.appendChild(mk('em','','র‍্যাঙ্ক: '+(o.show_rank?'পাবলিক':'প্রাইভেট')));
       var pts=Number(o.points), mx=Number(o.peak_points)||Math.max(pts,2000);
       if(pts>0){ var bar=mk('div','bar'), u=mk('u'); u.style.width=Math.min(100,Math.round(pts/mx*100))+'%'; bar.appendChild(u); card.appendChild(bar); }
       rk.appendChild(card); copyAll.push(r[0]+': '+(clean(o.tier)||'-')+' ('+(clean(o.points)||0)+' pts)');
     });
     if(hasRk) add(rk);
     // INFO
-    var cr=pick(f('created_at')), ll=pick(f('last_login'));
+    var cr=pick(f('created_at')), ll=pick(f('last_login')), gv=f('gender'), gnd=(String(gv)==='1')?'পুরুষ':((String(gv)==='2')?'নারী':clean(gv));
     section('📋 অ্যাকাউন্ট ইনফো',[
       ['অ্যাকাউন্ট খোলা',cr,ago(cr)],['অ্যাকাউন্টের বয়স',clean(f('days_old'))?f('days_old')+' দিন':''],['শেষ লগইন',ll,ago(ll)],
-      ['সিজন',f('season_id')],['পছন্দের মোড',f('mode_prefer')],['ভাষা',f('language')],['প্রাইম লেভেল',f('prime_level')],['টাইটেল',f('title')]]);
+      ['সিজন',f('season_id')],['পছন্দের মোড',f('mode_prefer')],['ভাষা',f('language')],['প্রাইম লেভেল',f('prime_level')],['টাইটেল',f('title')],['লিঙ্গ',gnd],['অ্যাকাউন্ট টাইপ',f('account_type')],['সক্রিয় সময়',f('time_active')]]);
     // GUILD
     section('🏰 গিল্ড ইনফো',[
       ['গিল্ড নাম',gu.name],['গিল্ড ID',gu.id],['গিল্ড লেভেল',gu.level],
       ['মেম্বার',clean(gu.member_count)?(gu.member_count+(clean(gu.capacity)?' / '+gu.capacity:'')):''],
       ['লিডার নাম',gu.leader_name],['লিডার UID',gu.leader_uid],['লিডার লেভেল',gu.leader_level],['লিডার লাইক',gu.leader_likes],
-      ['লিডার BR পয়েন্ট',gu.leader_br_points],['লিডার রিজিয়ন',gu.leader_region],['লিডার শেষ লগইন',gu.leader_last_login,ago(gu.leader_last_login)]]);
+      ['লিডার BR পয়েন্ট',gu.leader_br_points],['লিডার রিজিয়ন',gu.leader_region],['লিডার CS পয়েন্ট',gu.leader_cs_points],['লিডার BR র‍্যাঙ্ক',gu.leader_br_rank],['লিডার CS র‍্যাঙ্ক',gu.leader_cs_rank],['লিডার অ্যাকাউন্ট খোলা',gu.leader_created_at],['লিডার শেষ লগইন',gu.leader_last_login,ago(gu.leader_last_login)]]);
     // EQUIPMENT
     var eqs=[['অ্যাভাটার',eq.avatar_id],['ব্যানার',eq.banner_id],['ব্যাজ',eq.badge_id],['BP',eq.bp_id],['BP ব্যাজ',eq.bp_badges],['পিন',eq.pin_id],
       ['আউটফিট',eq.outfits],['স্কিল',eq.skills],['ওয়েপন',eq.weapons],['হেড',eq.head_id],['মাস্ক',eq.mask_id],['টপ',eq.top_id],['বটম',eq.bottom_id],
-      ['শু',eq.shoe_id],['ফেস পেইন্ট',eq.face_paint_id],['অ্যানিমেশন',eq.animation_id]].filter(function(x){ return clean(x[1])!==''; });
+      ['শু',eq.shoe_id],['ফেস পেইন্ট',eq.face_paint_id],['অ্যানিমেশন',eq.animation_id],['ট্রান্সফর্ম',pick(eq.transform_animation_id,eq.transform_id)]].filter(function(x){ return clean(x[1])!==''; });
     if(eqs.length){ var dt=mk('div','sc'); dt.appendChild(h3('🎒 ইকুইপমেন্ট')); var w=mk('div','eq'); copyAll.push('— ইকুইপমেন্ট —');
       eqs.forEach(function(x){ var c2=mk('div','',x[0]); c2.appendChild(mk('b','',clean(x[1]))); w.appendChild(c2); copyAll.push(x[0]+': '+clean(x[1])); }); dt.appendChild(w); add(dt); }
-    section('🐾 পেট ইনফো',[['নাম',f('pet_name')],['ID',f('pet_id')],['লেভেল',f('pet_level')],['EXP',f('pet_exp')],['টাইপ',f('pet_type')],['স্কিন ID',f('pet_skin_id')]],false);
+    var pt=d.pet||p.pet||{};
+    section('🐾 পেট ইনফো',[['নাম',pick(pt.name,f('pet_name'))],['ID',pick(pt.id,f('pet_id'))],['লেভেল',pick(pt.level,f('pet_level'))],['EXP',pick(pt.exp,f('pet_exp'))],['টাইপ',f('pet_type')],['স্কিন ID',pick(pt.skin_id,f('pet_skin_id'))],['স্কিল ID',pt.skill_id],['স্ট্যাটাস',(pt.is_selected===undefined||pt.is_selected===null)?'':(pt.is_selected?'সক্রিয়':'নিষ্ক্রিয়')]],false);
+    var raw=d.all_fields||p.all_fields||d.full_properties||p.full_properties||{}, rks=Object.keys(raw).sort();
+    if(rks.length){
+      var dlb=withIcon('button','cpa','clip','সব ডাটা ডাউনলোড ('+rks.length+' ফিল্ড)'); dlb.type='button';
+      dlb.onclick=function(){
+        var ln=['Free Fire UID: '+uidv,'Player: '+nm,'Total fields: '+rks.length,'========================================'];
+        rks.forEach(function(k){ var v=raw[k]; ln.push(k+': '+((v!==null&&typeof v==='object')?JSON.stringify(v):String(v))); });
+        try{ var u=URL.createObjectURL(new Blob([ln.join('\n')],{type:'text/plain;charset=utf-8'})), a=document.createElement('a'); a.href=u; a.download=(uidv||'uid')+'.txt'; a.style.display='none'; document.body.appendChild(a); a.click(); document.body.removeChild(a); setTimeout(function(){ URL.revokeObjectURL(u); },4000); }
+        catch(x){ copyText(ln.join('\n'),function(){ flash(dlb,'✓ কপি হয়েছে'); }); }
+      };
+      add(dlb);
+    }
     el.className='ucd on';
   }
   function showLoading(box){

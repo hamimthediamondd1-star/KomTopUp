@@ -36,7 +36,7 @@ const MIME_TYPES = {
   '.txt': 'text/plain; charset=utf-8'
 };
 
-const BLOCKED_NAMES = new Set(['server.js', 'package.json', 'package-lock.json', 'admin.html', 'payments.html', 'panel.html']);
+const BLOCKED_NAMES = new Set(['server.js', 'package.json', 'package-lock.json', 'admin.html', 'payments.html', 'panel.html', 'uid-checker.html']);
 
 const DEFAULT_PACKAGES = [
   { label: '200 FF LIKE- প্রতিদিন ১ আইডিতে ১বার', name: '200 FF LIKE', price: 30 },
@@ -1971,6 +1971,13 @@ function handle(req, res) {
     if (pathname === '/robots.txt') return sendRobots(req, res);
     if (pathname === '/sitemap.xml') return sendSitemap(req, res);
     const slug = pathname.length > 1 ? pathname.replace(/\/+$/, '') : pathname;
+    if (slug === '/free-fire-uid-checker') {
+      return fs.readFile(path.join(ROOT_DIR, 'uid-checker.html'), function (e, buf) {
+        if (e) return sendSeoPage(req, res, slug);
+        res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'public, max-age=300' });
+        res.end(req.method === 'HEAD' ? undefined : buf);
+      });
+    }
     if (Object.prototype.hasOwnProperty.call(SEO_PAGES, slug)) return sendSeoPage(req, res, slug);
   }
 
