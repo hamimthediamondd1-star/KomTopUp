@@ -179,7 +179,7 @@
       var t = trx.value.trim();
       if (t.length < 6) { setErr(trx, trxEr, 'সঠিক ট্রানজেকশন আইডি লিখুন'); trx.focus(); return; }
       if (snd.value.trim() && !/^(\+?88)?01\d{9}$/.test(snd.value.trim())) { setErr(snd, sndEr, 'নম্বরটি ঠিক নেই (01XXXXXXXXX)'); snd.focus(); return; }
-      busy = true; go.disabled = true; go.textContent = 'অপেক্ষা করুন...';
+      busy = true; go.disabled = true; go.textContent = 'যাচাই হচ্ছে... ১০-১৫ সেকেন্ড অপেক্ষা করুন';
       api('/api/pay/submit', { amount: amount, method: m.id, trxid: t, sender: snd.value.trim() })
         .then(function (j) { busy = false; stepDone(j && j.auto); loadWallet(); })
         .catch(function (e) {
