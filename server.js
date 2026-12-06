@@ -1884,6 +1884,7 @@ function sendSeoPage(req, res, slug) {
   res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'public, max-age=300' });
   res.end(req.method === 'HEAD' ? undefined : html);
 }
+
 function sendSitemap(req, res) {
   const base = baseUrl(req);
   const urls = ['/'].concat(Object.keys(SEO_PAGES), ['/legal.html']);

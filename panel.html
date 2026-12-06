@@ -143,7 +143,7 @@ $('#lo').onclick=function(){signOut()};
 $('#mb').innerHTML=I('menu');$('#mb').onclick=function(){$('#side').classList.toggle('open')};
 
 /* ---------- shell ---------- */
-var GROUPS=[[null,[['Dashboard','dashboard','home'],['Orders','orders','cart'],['Users','users','users']]],['Products',[['Auto Vouchers','vouchers','tag']]],['Payments',[['Deposits','deposits','wal'],['SMS Log','sms','chat']]],['Frontend',[['Site Settings','/admin/site','cog']]]];
+var GROUPS=[[null,[['Dashboard','dashboard','home'],['Orders','orders','cart'],['Users','users','users']]],['Products',[['Packages & Prices','products','tag'],['Auto Vouchers','vouchers','tag'],['Products Overview','catalog','tag']]],['Payments',[['Deposits','deposits','wal'],['SMS Log','sms','chat']]],['Frontend',[['Site Settings','/admin/site','cog']]]];
 function drawSide(){
   $('#side').innerHTML='<div class="brand">Kom TopUp</div>'+GROUPS.map(function(g){
     return (g[0]?'<div class="grp">'+g[0]+'</div>':'')+g[1].map(function(l){
@@ -261,6 +261,51 @@ async function userModal(u){
   };
 }
 
+/* ---------- packages & prices ---------- */
+async function pgProducts(){
+  var cfg=await api('/api/admin/config'),vd=await api('/api/admin/vouchers'),stock={};
+  vd.packages.forEach(function(p){stock[p.product+'|'+p.name]=p});
+  var prods=cfg.products.filter(function(p){return p.hasGrid});
+  view.innerHTML=head('Packages & Prices')+'<p style="color:var(--mu);margin:0 0 12px">Change a price or turn a package off (shows "স্টক শেষ" on the site). Saved changes go live immediately. To add or remove packages, use <a href="/admin/site">Site Settings</a>.</p>'+
+    prods.map(function(p,pi){
+      var st=function(k){var v=stock[p.key+'|'+k];return v&&v.tracked?'<span class="bd '+(v.free?'ok':'er')+'">'+v.free+'</span>':'<span style="color:var(--mu)">-</span>'};
+      return '<div class="card" data-p="'+pi+'"><h2>'+esc(p.name||p.title)+'</h2><div class="tw">'+
+        table(['Package','Price (৳)','Voucher stock','Available'],p.packages.map(function(k,i){
+          return[esc(k.label),'<input class="inp" style="max-width:110px" type="number" min="0" step="0.01" data-i="'+i+'" data-f="price" value="'+esc(k.price)+'">',st(k.name),
+            '<label><input type="checkbox" data-i="'+i+'" data-f="on"'+(k.off?'':' checked')+'> On</label>'];
+        }))+'</div><div class="row" style="margin-top:10px"><button class="btn" data-save="'+pi+'">Save '+esc(p.name||p.title)+'</button></div></div>';
+    }).join('');
+  view.onclick=function(e){
+    var b=e.target.closest('[data-save]');if(!b)return;
+    var p=prods[+b.dataset.save],box=b.closest('.card');
+    var list=p.packages.map(function(k,i){
+      var o={label:k.label,name:k.name,price:Number($('[data-i="'+i+'"][data-f="price"]',box).value)};
+      if(!$('[data-i="'+i+'"][data-f="on"]',box).checked)o.off=true;
+      return o;
+    });
+    act(b,async function(){await api('/api/admin/product',{key:p.key,patch:{packages:list}});pgProducts()},'Saved');
+  };
+}
+
+
+/* ---------- products overview (শুধু দেখার জন্য) ---------- */
+async function pgCatalog(){
+  var cfg=await api('/api/admin/config'),vd=await api('/api/admin/vouchers'),stock={};
+  vd.packages.forEach(function(p){stock[p.product+'|'+p.name]=p});
+  var TAG={uid:'TOPUP',wm:'MEMBERSHIP',wl:'MEMBERSHIP',lu:'PASS',ff:'LIKE','in':'TOPUP'};
+  var prods=cfg.products.filter(function(p){return p.hasGrid});
+  var total=0,off=0;prods.forEach(function(p){p.packages.forEach(function(k){total++;if(k.off)off++})});
+  view.innerHTML=head('Available Products & Packages')+
+    '<p style="color:var(--mu);margin:0 0 12px">'+prods.length+' products · '+total+' packages · '+(total-off)+' on · '+off+' off. Price বদলাতে <a href="#products">Packages &amp; Prices</a>, ভাউচার কোড যোগ করতে <a href="#vouchers">Auto Vouchers</a>।</p>'+
+    prods.map(function(p){
+      var rows=p.packages.map(function(k){
+        var v=stock[p.key+'|'+k.name];
+        return[esc(k.label),'<b>'+money(k.price)+'</b>',v&&v.tracked?'<span class="bd '+(v.free?'ok':'er')+'">'+v.free+' free</span> <small style="display:inline">'+v.reserved+' reserved · '+v.used+' sold</small>':'<span style="color:var(--mu)">manual</span>',k.off?'<span class="bd er">Off</span>':'<span class="bd ok">On</span>'];
+      });
+      return '<div class="card"><h2>'+esc((p.name||p.title).toUpperCase())+' <span class="bd" style="margin-left:6px;font-size:11px">'+TAG[p.key]+'</span></h2><div class="tw">'+table(['Package','Price','Voucher stock','Status'],rows)+'</div></div>';
+    }).join('');
+}
+
 /* ---------- auto vouchers ---------- */
 async function pgVouchers(){
   var d=await api('/api/admin/vouchers'),L=d.packages;
@@ -314,7 +359,7 @@ async function pgSms(){
 }
 
 /* ---------- router ---------- */
-var routes={dashboard:pgDash,orders:pgOrders,users:pgUsers,vouchers:pgVouchers,deposits:pgDeposits,sms:pgSms};
+var routes={dashboard:pgDash,products:pgProducts,catalog:pgCatalog,orders:pgOrders,users:pgUsers,vouchers:pgVouchers,deposits:pgDeposits,sms:pgSms};
 function go(){
   var r=(location.hash||'#dashboard').slice(1);if(!routes[r])r='dashboard';
   document.querySelectorAll('.side a[data-r]').forEach(function(a){a.classList.toggle('act',a.dataset.r===r)});
