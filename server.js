@@ -36,7 +36,7 @@ const MIME_TYPES = {
   '.txt': 'text/plain; charset=utf-8'
 };
 
-const BLOCKED_NAMES = new Set(['server.js', 'package.json', 'package-lock.json', 'admin.html', 'payments.html', 'panel.html', 'uid-checker.html', 'smsparse.js', 'smshook.js', 'paymentverify.js']);
+const BLOCKED_NAMES = new Set(['server.js', 'package.json', 'package-lock.json', 'admin.html', 'payments.html', 'panel.html', 'uid-checker.html']);
 
 const DEFAULT_PACKAGES = [
   { label: '200 FF LIKE- প্রতিদিন ১ আইডিতে ১বার', name: '200 FF LIKE', price: 30 },
@@ -907,7 +907,7 @@ async function handleStock(req, res) {
 async function handleApi(req, res, pathname) {
   try {
     if (req.method === 'GET' && pathname === '/api/player') return await handlePlayer(req, res);
-    if (pathname === '/api/sms-hook' || pathname === '/api/sms-webhook') return await handleSms(req, res);
+    if (pathname === '/api/sms-hook') return await handleSms(req, res);
     if (pathname === '/api/tg-hook') return await handleTgHook(req, res);
     if (req.method === 'GET' && pathname === '/api/latest-orders') return await handleLatestOrders(req, res);
     if (req.method === 'GET' && pathname === '/api/stock') return await handleStock(req, res);
@@ -941,7 +941,7 @@ async function handleApi(req, res, pathname) {
       return sendJson(res, 200, { ok: true });
     }
 
-    if (['/api/admin/payments', '/api/admin/payment', '/api/admin/orders', '/api/admin/order', '/api/admin/sms', '/api/admin/wallets', '/api/admin/vouchers', '/api/admin/user', '/api/admin/wallet-adjust', '/api/admin/block', '/api/admin/stats'].indexOf(pathname) !== -1) return await handleAdminPay(req, res, pathname);
+    if (['/api/admin/payments', '/api/admin/payment', '/api/admin/orders', '/api/admin/order', '/api/admin/sms', '/api/admin/phone-events', '/api/admin/wallets', '/api/admin/vouchers', '/api/admin/user', '/api/admin/wallet-adjust', '/api/admin/block', '/api/admin/stats'].indexOf(pathname) !== -1) return await handleAdminPay(req, res, pathname);
 
     if (req.method === 'GET' && pathname === '/api/admin/config') {
       return sendJson(res, 200, currentView());
@@ -1102,7 +1102,7 @@ async function handleApi(req, res, pathname) {
 const PAY_MIN = 10;
 const PAY_MAX = 50000;
 const DB_URL = (process.env.DATABASE_URL || '').trim();
-const SMS_SECRET = String(process.env.SMS_WEBHOOK_KEY || process.env.SMS_SECRET || '').trim();   // SMS_WEBHOOK_KEY বা SMS_SECRET
+const SMS_SECRET = String(process.env.SMS_SECRET || '').trim();
 let pool = null;
 if (DB_URL) {
   try {
@@ -1139,6 +1139,8 @@ function dbReady() {
       " id BIGSERIAL PRIMARY KEY, method TEXT, amount NUMERIC(12,2), trxid TEXT, sender TEXT, raw TEXT," +
       " ok BOOLEAN NOT NULL DEFAULT false, payment_id BIGINT, created_at TIMESTAMPTZ NOT NULL DEFAULT now());" +
       "CREATE UNIQUE INDEX IF NOT EXISTS sms_trx_uq ON sms_in (upper(trxid));" +
+      "CREATE TABLE IF NOT EXISTS phone_events (" +
+      " id BIGSERIAL PRIMARY KEY, kind TEXT NOT NULL, source TEXT, body TEXT, created_at TIMESTAMPTZ NOT NULL DEFAULT now());" +
       "CREATE TABLE IF NOT EXISTS orders (" +
       " id BIGSERIAL PRIMARY KEY, user_sub TEXT NOT NULL, email TEXT, name TEXT," +
       " product TEXT NOT NULL, product_title TEXT, pkg_name TEXT NOT NULL, pkg_label TEXT, price NUMERIC(12,2) NOT NULL," +
@@ -1178,8 +1180,34 @@ function sameOrigin(req) {
   return !s || s === 'same-origin' || s === 'none';
 }
 
-// ---------- SMS পার্সিং (smsParse.js) ----------
-const { SMS_SENDERS, AUTO_MAX, last10, smsFromOk, parseMoneySms } = require('./smsParse');
+// ---------- SMS পার্সিং ও অটো ম্যাচ ----------
+// শুধু এই প্রেরকের (SMS sender name) মেসেজই বিশ্বাসযোগ্য। আপনার ফোনে বিকাশ/নগদের SMS যে নামে আসে সেটাই দিন।
+// ভিন্ন হলে Render এ SMS_SENDERS দিন, যেমন: bKash,NAGAD
+const SMS_SENDERS = String(process.env.SMS_SENDERS || 'bkash,nagad').toLowerCase().split(',')
+  .map(function (s) { return s.trim().replace(/[^a-z0-9]/g, ''); }).filter(Boolean);
+// এর বেশি টাকার পেমেন্ট নিজে থেকে Approve হবে না, অ্যাডমিন দেখে করবেন
+const AUTO_MAX = Math.max(0, parseInt(process.env.SMS_AUTO_MAX, 10) || 5000);
+function smsFromOk(from) {
+  const f = String(from || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+  return !!f && SMS_SENDERS.indexOf(f) !== -1;
+}
+function last10(v) { return String(v || '').replace(/\D/g, '').slice(-10); }
+function parseMoneySms(text, from) {
+  const t = String(text || '');
+  const f = String(from || '');
+  const out = { method: null, amount: null, trxid: null, sender: null, received: false, fromOk: smsFromOk(f) };
+  if (/bkash/i.test(f)) out.method = 'bkash';
+  else if (/nagad/i.test(f)) out.method = 'nagad';
+  out.received = /(received|cash\s*in|money\s*received)/i.test(t) && !/(you\s+have\s+(sent|paid)|cash\s*out|payment\s+to|bill\s+pay|recharge)/i.test(t);
+  let m = t.match(/(?:Tk|BDT|৳)\.?\s*([0-9][0-9,]*(?:\.[0-9]+)?)/i);
+  if (m) out.amount = Number(m[1].replace(/,/g, ''));
+  m = t.match(/(?:Trx\s*ID|Txn\s*ID|Transaction\s*ID|TrxID|TxnID)\s*[:\-]?\s*([A-Za-z0-9]{6,20})/i);
+  if (m) out.trxid = m[1].toUpperCase();
+  m = t.match(/(?:from|sender)\s*[:\-]?\s*(01\d{9})/i);
+  if (m) out.sender = m[1];
+  if (!Number.isFinite(out.amount) || out.amount <= 0) out.amount = null;
+  return out;
+}
 
 async function creditWallet(c, p, note) {
   const r = await c.query(
@@ -1364,10 +1392,77 @@ async function autoFulfill(orderId, productKey) {
 }
 console.log(TOPUP_KEY ? '🤖 অটো টপআপ চালু (প্রোডাক্ট: ' + TOPUP_AUTO.join(',') + ')' : 'ℹ️ TOPUP_API_KEY সেট নেই — অটো টপআপ বন্ধ, ম্যানুয়াল চলবে');
 
-// ---------- SMS অটো যাচাই: smsParse.js · paymentVerify.js · smsHook.js ----------
-const payVerifier = require('./paymentVerify')({ pool: pool, creditWallet: creditWallet });
-const autoApprove = payVerifier.autoApprove;
-const handleSms = require('./smsHook')({ pool: pool, dbReady: dbReady, secret: SMS_SECRET, safeEq: safeEq, readBody: readBody, sendJson: sendJson, autoApprove: autoApprove });
+// SMS ও ইউজারের জমা দেওয়া পেমেন্ট মিললে (পরিমাণ ও মেথড একই) নিজে থেকেই Approve
+async function autoApprove(trxid) {
+  if (!pool || !trxid) return false;
+  const c = await pool.connect();
+  try {
+    await c.query('BEGIN');
+    const s = await c.query('SELECT id, method, amount, sender FROM sms_in WHERE upper(trxid)=upper($1) AND ok=true AND payment_id IS NULL FOR UPDATE', [trxid]);
+    if (!s.rowCount) { await c.query('ROLLBACK'); return false; }
+    const p = await c.query("SELECT id, user_sub, email, name, amount, method, sender FROM payments WHERE upper(trxid)=upper($1) AND status='pending' FOR UPDATE", [trxid]);
+    if (!p.rowCount) { await c.query('ROLLBACK'); return false; }
+    const sm = s.rows[0], pm = p.rows[0];
+    if (Number(sm.amount) !== Number(pm.amount) || (sm.method && sm.method !== pm.method)) { await c.query('ROLLBACK'); return false; }
+    // যে নম্বর থেকে টাকা এসেছে (SMS) আর ইউজারের দেওয়া নম্বর মিলতে হবে; না মিললে বা না থাকলে ম্যানুয়াল যাচাই
+    if (!sm.sender || !pm.sender || last10(sm.sender) !== last10(pm.sender)) { await c.query('ROLLBACK'); return false; }
+    if (Number(pm.amount) > AUTO_MAX) { await c.query('ROLLBACK'); return false; }
+    await c.query("UPDATE payments SET status='approved', decided_at=now() WHERE id=$1", [pm.id]);
+    await creditWallet(c, pm, 'Deposit #' + pm.id);
+    await c.query('UPDATE sms_in SET payment_id=$1 WHERE id=$2', [pm.id, sm.id]);
+    await c.query('COMMIT');
+    return true;
+  } catch (e) {
+    try { await c.query('ROLLBACK'); } catch (_) {}
+    console.log('autoApprove error:', e && e.message);
+    return false;
+  } finally { c.release(); }
+}
+
+async function handleSms(req, res) {
+  if (req.method !== 'POST') return sendJson(res, 405, { error: 'POST only' });
+  if (!pool || SMS_SECRET.length < 12) return sendJson(res, 503, { error: 'not configured' });
+  const url = new URL(req.url, 'http://x');
+  const key = url.searchParams.get('key') || req.headers['x-sms-secret'] || '';
+  if (!safeEq(key, SMS_SECRET)) {
+    await new Promise(function (r) { setTimeout(r, 400); });
+    return sendJson(res, 401, { error: 'unauthorized' });
+  }
+  let text = '', from = '', type = 'sms';
+  try {
+    const raw = await readBody(req, 16 * 1024);
+    let o = null;
+    try { o = JSON.parse(raw); } catch (e) {}
+    if (!o && /=/.test(raw) && !/\s/.test(raw.slice(0, 20))) { try { o = Object.fromEntries(new URLSearchParams(raw)); } catch (e) {} }
+    if (o && typeof o === 'object') {
+      const pick = function (keys) { for (const k of keys) { if (typeof o[k] === 'string' && o[k]) return o[k]; } return ''; };
+      text = pick(['text', 'message', 'body', 'sms', 'content', 'msg']) || JSON.stringify(o);
+      from = pick(['from', 'sender', 'address', 'number', 'phone', 'title']);
+      if (o.type === 'notification' || o.type === 'missed_call') type = o.type;
+    } else text = raw;
+  } catch (e) { return sendJson(res, 400, { error: 'bad body' }); }
+  try {
+    await dbReady();
+    // মিসড কল / অ্যাপ নোটিফিকেশন: শুধু রেকর্ড রাখা হয়। পেমেন্ট অটো-Approve এ কখনো ব্যবহার হয় না (শুধু আসল SMS চলে),
+    // আর sms_in এ ঢোকে না — নইলে একই TrxID এর নোটিফিকেশন আগে এসে আসল SMS আটকে দিত।
+    if (type !== 'sms') {
+      await pool.query('INSERT INTO phone_events (kind, source, body) VALUES ($1,$2,$3)', [type, String(from).slice(0, 80), String(text).slice(0, 600)]);
+      await pool.query("DELETE FROM phone_events WHERE created_at < now() - interval '30 days'");
+      return sendJson(res, 200, { ok: true, stored: type });
+    }
+    const p = parseMoneySms(text, from);
+    const ok = !!(p.fromOk && p.received && p.amount && p.trxid);
+    const ins = await pool.query(
+      'INSERT INTO sms_in (method, amount, trxid, sender, raw, ok) VALUES ($1,$2,$3,$4,$5,$6) ON CONFLICT DO NOTHING RETURNING id',
+      [p.method, p.amount, p.trxid, p.sender, String(from + ' | ' + text).slice(0, 600), ok]);
+    let matched = false;
+    if (ins.rowCount && ok) matched = await autoApprove(p.trxid);
+    return sendJson(res, 200, { ok: true, parsed: ok, matched: matched });
+  } catch (e) {
+    console.log('sms error:', e && e.message);
+    return sendJson(res, 500, { error: 'server error' });
+  }
+}
 
 // ---------- প্রোডাক্ট প্যাকেজ (দাম সবসময় সার্ভার থেকেই) ----------
 function productPackages(key) {
@@ -1447,9 +1542,7 @@ async function handlePay(req, res, pathname) {
         if (e && e.code === '23505') return sendJson(res, 400, { error: 'এই ট্রানজেকশন আইডি আগে জমা দেওয়া হয়েছে' });
         throw e;
       }
-      let auto = await autoApprove(trxid);
-      // অটো যাচাই চালু থাকলে SMS আসার জন্য ~১০ সেকেন্ড অপেক্ষা; না মিললে আগের মতোই Pending + অ্যাডমিনকে Telegram
-      if (!auto && SMS_SECRET.length >= 12) auto = await payVerifier.waitForSms(trxid, id);
+      const auto = await autoApprove(trxid);
       if (!auto) notifyTg('💳 পেমেন্ট যাচাই বাকি #' + id + '\n' + amount + '৳ · ' + method + '\nTrxID: ' + trxid + (sender ? '\nনম্বর: ' + sender : '') + '\nকাস্টমার: ' + (u.name || u.email),
         [[{ text: '✅ Approve', callback_data: 'p:a:' + id }, { text: '❌ Reject', callback_data: 'p:r:' + id }]]);
       return sendJson(res, 200, { ok: true, id: id, auto: auto });
@@ -1662,6 +1755,11 @@ async function handleAdminPay(req, res, pathname) {
         'FROM orders o LEFT JOIN vouchers v ON v.order_id = o.id ' +
         (all ? '' : "WHERE o.status='pending' ") + 'ORDER BY o.id DESC LIMIT 100');
       return sendJson(res, 200, { orders: r.rows.map(function (x) { return Object.assign(fmtOrder(x), { name: x.name, email: x.email, voucher: x.voucher || null }); }) });
+    }
+
+    if (req.method === 'GET' && pathname === '/api/admin/phone-events') {
+      const r = await pool.query('SELECT id, kind, source, body, created_at FROM phone_events ORDER BY id DESC LIMIT 40');
+      return sendJson(res, 200, { events: r.rows });
     }
 
     if (req.method === 'GET' && pathname === '/api/admin/sms') {
