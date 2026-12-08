@@ -116,6 +116,28 @@
       b.onclick = function () { stepPay(amount, m); };
       sh.appendChild(b);
     });
+    var sb = el('button', 'py-m'); sb.type = 'button';
+    sb.style.borderColor = '#0ea5e9';
+    var st2 = el('b', null, 'বিকাশ / নগদ / কার্ড (সরাসরি)'); st2.style.color = '#0284c7';
+    sb.appendChild(st2);
+    sb.appendChild(el('small', null, 'ট্রানজেকশন আইডি লাগবে না, সরাসরি পেমেন্ট পেজে যাবেন'));
+    sb.onclick = function () { stepSslcommerz(amount); };
+    sh.appendChild(sb);
+  }
+
+  function stepSslcommerz(amount) {
+    if (busy) return;
+    busy = true;
+    clear();
+    sh.appendChild(head('অপেক্ষা করুন...'));
+    sh.appendChild(el('p', null, 'পেমেন্ট পেজে নিয়ে যাওয়া হচ্ছে...'));
+    api('/api/pay/sslcommerz/init', { amount: amount })
+      .then(function (j) {
+        busy = false;
+        if (j && j.url) { window.location.href = j.url; }
+        else { toast('সমস্যা হয়েছে, আবার চেষ্টা করুন'); stepMethod(amount); }
+      })
+      .catch(function (e) { busy = false; toast(e.message); stepMethod(amount); });
   }
 
   var ttEl = null;
