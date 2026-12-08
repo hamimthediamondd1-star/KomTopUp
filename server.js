@@ -912,6 +912,12 @@ async function handleApi(req, res, pathname) {
     if (req.method === 'GET' && pathname === '/api/latest-orders') return await handleLatestOrders(req, res);
     if (req.method === 'GET' && pathname === '/api/stock') return await handleStock(req, res);
     if (['/api/wallet', '/api/pay/info', '/api/pay/submit', '/api/order', '/api/orders'].indexOf(pathname) !== -1) return await handlePay(req, res, pathname);
+    if (req.method === 'POST' && pathname === '/api/pay/sslcommerz/init') return await handleSslczInit(req, res);
+    if (req.method === 'POST' && pathname === '/api/pay/sslcommerz/ipn') return await handleSslczIpn(req, res);
+    if (pathname === '/api/pay/sslcommerz/callback') {
+      const st = new URL(req.url, 'http://x').searchParams.get('status');
+      return handleSslczCallback(req, res, st);
+    }
     if (req.method === 'POST' && pathname === '/api/logout') {
       addCookie(req, res, USER_COOKIE, '', 0);
       return sendJson(res, 200, { ok: true });
@@ -1218,6 +1224,118 @@ async function creditWallet(c, p, note) {
     [p.user_sub, p.amount, r.rows[0].balance, String(note || 'credit').slice(0, 120)]);
 }
 
+// ---------- SSLCommerz Payment Gateway ----------
+// Render Environment: SSLCZ_STORE_ID, SSLCZ_STORE_PASSWORD, SSLCZ_SANDBOX=true (লাইভ হলে false)
+const SSLCZ_STORE_ID = String(process.env.SSLCZ_STORE_ID || '').trim();
+const SSLCZ_STORE_PASSWORD = String(process.env.SSLCZ_STORE_PASSWORD || '').trim();
+const SSLCZ_SANDBOX = String(process.env.SSLCZ_SANDBOX || 'true') === 'true';
+const SSLCZ_BASE = SSLCZ_SANDBOX ? 'https://sandbox.sslcommerz.com' : 'https://securepay.sslcommerz.com';
+
+async function sslczInitSession(req, p) {
+  const base = baseUrl(req);
+  const body = new URLSearchParams({
+    store_id: SSLCZ_STORE_ID,
+    store_passwd: SSLCZ_STORE_PASSWORD,
+    total_amount: String(p.amount),
+    currency: 'BDT',
+    tran_id: p.trxid,
+    success_url: base + '/api/pay/sslcommerz/callback?status=success',
+    fail_url: base + '/api/pay/sslcommerz/callback?status=fail',
+    cancel_url: base + '/api/pay/sslcommerz/callback?status=cancel',
+    ipn_url: base + '/api/pay/sslcommerz/ipn',
+    cus_name: p.name || 'Customer',
+    cus_email: p.email || 'customer@example.com',
+    cus_add1: 'Dhaka', cus_phone: '01700000000',
+    shipping_method: 'NO', product_name: 'Wallet Top-up',
+    product_category: 'Topup', product_profile: 'general'
+  });
+  const r = await fetch(SSLCZ_BASE + '/gwprocess/v4/api.php', {
+    method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: body.toString(), signal: AbortSignal.timeout(10000)
+  });
+  return r.json();
+}
+
+async function sslczValidate(valId) {
+  const qs = new URLSearchParams({ val_id: valId, store_id: SSLCZ_STORE_ID, store_passwd: SSLCZ_STORE_PASSWORD, format: 'json' });
+  const r = await fetch(SSLCZ_BASE + '/validator/api/validationserverAPI.php?' + qs.toString(), { signal: AbortSignal.timeout(10000) });
+  return r.json();
+}
+
+async function handleSslczInit(req, res) {
+  const u = getUser(req);
+  if (!u) return sendJson(res, 401, { error: 'আগে লগইন করুন' });
+  if (!pool) return sendJson(res, 503, { error: 'ওয়ালেট সিস্টেম এখনো চালু হয়নি' });
+  if (!SSLCZ_STORE_ID || !SSLCZ_STORE_PASSWORD) return sendJson(res, 503, { error: 'SSLCommerz কনফিগার করা নেই' });
+  await dbReady();
+  const bl = await pool.query('SELECT 1 FROM blocked_users WHERE user_sub=$1', [u.sub]);
+  if (bl.rowCount) return sendJson(res, 403, { error: 'আপনার অ্যাকাউন্ট বন্ধ করা হয়েছে। Telegram সাপোর্টে যোগাযোগ করুন।' });
+  const b = await readJson(req, 4096);
+  const amount = Number(b.amount);
+  if (!Number.isInteger(amount) || amount < PAY_MIN || amount > PAY_MAX)
+    return sendJson(res, 400, { error: 'টাকার পরিমাণ ' + PAY_MIN + ' থেকে ' + PAY_MAX + ' এর মধ্যে দিন' });
+  const trxid = 'SSLCZ' + Date.now() + Math.floor(Math.random() * 1000);
+  let paymentId;
+  try {
+    const r = await pool.query(
+      "INSERT INTO payments (user_sub, email, name, amount, method, trxid) VALUES ($1,$2,$3,$4,'sslcommerz',$5) RETURNING id",
+      [u.sub, u.email, u.name, amount, trxid]);
+    paymentId = r.rows[0].id;
+  } catch (e) {
+    console.log('sslcz init insert error:', e.message);
+    return sendJson(res, 500, { error: 'সার্ভার সমস্যা, আবার চেষ্টা করুন' });
+  }
+  let session;
+  try {
+    session = await sslczInitSession(req, { amount, name: u.name, email: u.email, trxid });
+  } catch (e) {
+    await pool.query("UPDATE payments SET status='rejected' WHERE id=$1", [paymentId]);
+    return sendJson(res, 502, { error: 'SSLCommerz-এ সংযোগ করা যায়নি' });
+  }
+  if (!session || session.status !== 'SUCCESS' || !session.GatewayPageURL) {
+    await pool.query("UPDATE payments SET status='rejected' WHERE id=$1", [paymentId]);
+    return sendJson(res, 502, { error: 'পেমেন্ট সেশন শুরু করা যায়নি' });
+  }
+  return sendJson(res, 200, { url: session.GatewayPageURL });
+}
+
+async function handleSslczIpn(req, res) {
+  if (!pool) return sendJson(res, 503, { error: 'not ready' });
+  await dbReady();
+  const raw = await readBody(req, 16 * 1024);
+  const params = new URLSearchParams(raw);
+  const tranId = params.get('tran_id') || '';
+  const valId = params.get('val_id') || '';
+  if (!tranId || !valId) return sendJson(res, 400, { error: 'bad request' });
+  let check;
+  try { check = await sslczValidate(valId); } catch (e) { return sendJson(res, 502, { error: 'validation failed' }); }
+  if (!check || (check.status !== 'VALID' && check.status !== 'VALIDATED')) return sendJson(res, 200, { ok: false });
+  const c = await pool.connect();
+  try {
+    await c.query('BEGIN');
+    const r = await c.query("SELECT user_sub, email, name, amount FROM payments WHERE upper(trxid)=upper($1) AND status='pending' FOR UPDATE", [tranId]);
+    if (!r.rowCount) { await c.query('ROLLBACK'); return sendJson(res, 200, { ok: true }); }
+    const p = r.rows[0];
+    if (Number(check.amount) < Number(p.amount) - 0.01) { await c.query('ROLLBACK'); return sendJson(res, 200, { ok: false }); }
+    await c.query("UPDATE payments SET status='approved', decided_at=now() WHERE upper(trxid)=upper($1)", [tranId]);
+    await creditWallet(c, p, 'SSLCommerz deposit ' + tranId);
+    await c.query('COMMIT');
+    notifyTg('✅ SSLCommerz ডিপোজিট সফল\n' + Number(p.amount) + '৳ · ' + tranId + '\nকাস্টমার: ' + (p.name || p.email));
+    return sendJson(res, 200, { ok: true });
+  } catch (e) {
+    await c.query('ROLLBACK');
+    console.log('sslcz ipn error:', e.message);
+    return sendJson(res, 500, { error: 'server error' });
+  } finally { c.release(); }
+}
+
+function handleSslczCallback(req, res, status) {
+  const msg = status === 'success'
+    ? 'পেমেন্ট সম্পন্ন হয়েছে, কিছুক্ষণের মধ্যে ওয়ালেটে যোগ হয়ে যাবে।'
+    : 'পেমেন্ট সম্পন্ন হয়নি।';
+  res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+  res.end('<html><body style="font-family:sans-serif;padding:40px;text-align:center"><h2>' + msg + '</h2><a href="/">হোমে ফিরুন</a></body></html>');
+}
 
 // ---------- Telegram ✅/❌ বাটন (webhook) ----------
 // Render Environment: TG_WEBHOOK_SECRET (১২+ অক্ষর, শুধু A-Z a-z 0-9 _ -), ঐচ্ছিক: TG_ADMIN_IDS (কমা দিয়ে Telegram user id; না দিলে TG_CHAT_ID)
