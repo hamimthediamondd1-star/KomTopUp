@@ -6,7 +6,19 @@
 <meta name="theme-color" content="#ffffff">
 <link rel="icon" type="image/jpeg" href="Main logo.jpg">
 <link rel="shortcut icon" href="Main logo.jpg">
-<link rel="apple-touch-icon" href="Main logo.jpg">
+<link rel="apple-touch-icon" href="/icon-192.png">
+<link rel="manifest" href="/manifest.json">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Kom TopUp">
+<script>
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', function () {
+    navigator.serviceWorker.register('/sw.js').catch(function () {});
+  });
+}
+</script>
 <title>Kom TopUp (কম টপআপ) | Free Fire Diamond Topup Bangladesh</title>
 <script src="/me.js"></script>
 <meta name="google-site-verification" content="2w7v48IgmV3Bw_hJY6R4opfaSqoGkISDPnD9YD4El2Y" />
