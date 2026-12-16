@@ -63,14 +63,12 @@
         {
           "label": "25 Diamond",
           "name": "25 Diamond",
-          "price": 21,
-          "off": true
+          "price": 21
         },
         {
           "label": "50 Diamond",
           "name": "50 Diamond",
-          "price": 37,
-          "off": true
+          "price": 37
         },
         {
           "label": "115 Diamond",
